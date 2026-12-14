@@ -1,11 +1,11 @@
 # Shore Guard
 
 Shore Guard provides a standalone repository-health CLI and a Claude Code plugin.
-This artifact was built from monorepo commit `a9733bf5ded41f3e6015439efc14e66783df99da` (version `0.10.0`).
+This artifact was built from monorepo commit `f510b54e82e295813146da96a0179e4591107c9c` (version `0.10.2`).
 
 ## Getting started
 
-Run `npx shore-guard setup`, open your coding agent in the project, then run
+Run `npx shore-guard setup`. In Claude Code, open the project and run
 `/shore-guard:init`. The agent investigates the repository, recommends an architecture,
 and shows one approval list for the repository tooling. On approval it installs the rule
 engines, generated rule files and baselines, a commit hook, and a CI workflow in the
@@ -22,14 +22,32 @@ claude plugin marketplace add dcassil/shore-guard-plugin
 claude plugin install shore-guard@shore-guard
 ```
 
-For Codex:
+For Codex on macOS or Linux, run `npx shore-guard setup --agents codex`,
+then review and trust the Shore Guard hook with `/hooks`. In the repository,
+run `shore-guard init --plan` and `shore-guard init`. For an existing project,
+run `shore-guard discover --json` to choose a blueprint or proposal. Preview
+with `shore-guard guards plan --blueprint <id>` or `--source <file>`, then use
+the same source with `shore-guard guards apply` and accept `agent-instructions`.
+Before finishing work, commit, push, then run `shore-guard verify`.
 
-```sh
-codex plugin marketplace add dcassil/shore-guard-plugin
-codex plugin add shore-guard@shore-guard
-```
+If the repository uses a casing variant of `AGENTS.md`, setup preserves that
+name. On case-sensitive systems, configure `project_doc_fallback_filenames`
+in Codex to include the exact filename. In an existing guard setup, run
+`shore-guard guards apply --accept agent-instructions` to add guidance or
+`shore-guard guards apply --decline agent-instructions` to remove it.
 
-`npx shore-guard setup` does all of this—CLI, login, and plugin setup for the detected agents—in one step.
+| Agent | Edit feedback | Commit gate | Check and verify |
+| --- | --- | --- | --- |
+| Claude Code | Automatic on Edit, Write and MultiEdit with the plugin | Automatic with the active Git hook | Instruction-driven through the completion skill and slash commands |
+| Codex | Automatic on apply_patch with the trusted native hook. Shell edits use the repository instructions | Automatic with the active Git hook | Instruction-driven through AGENTS.md and CLI help |
+| Any other agent | Instruction-driven through lint:guard when it reads the guidance. Otherwise run the script manually | Automatic with the active Git hook | Instruction-driven when it reads the guidance. Otherwise run the CLI manually |
+
+Claude Code's tools, hook payload and plugin root support its bundled hook,
+skills and slash commands. Codex uses its own patch payload and the repository
+guide. The native hook advises after patches and executes the repository's pinned
+CLI and lint configuration in Shore Guard repositories. Use it with trusted code.
+To change just that hook, run `shore-guard agents install codex` or
+`shore-guard agents uninstall codex`. It uses `$CODEX_HOME` or `~/.codex`.
 
 Inside Claude Code, the `shore-guard` command is then available in the agent's shell
 with no further steps because the plugin's `bin/` directory is on PATH:

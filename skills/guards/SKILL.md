@@ -30,7 +30,7 @@ Present one approval list containing every `data.plan.items` entry whose `status
 
 Put each item under the heading matching its `requirement`. Show its title, `installs` (or none), `writes` (or none), and `detail`. Show a recorded `declined` decision as **previously declined — not offered again** and do not ask about it. Show all `present` items together on one line as already in place; they need no approval. Make clear that Shore Guard itself is pinned as an exact devDependency so hooks and CI use the same version on every machine and an update cannot silently change this repository's setup.
 
-After the approval list, list every generated rule file and baseline in `data.plan.writes` as `path — action`, or none, explaining that setup always writes these files.
+After the approval list, list every generated rule file and baseline in `data.plan.writes` as `path — action`, or none, explaining which writes depend on each accepted item.
 
 ## 3. Ask for the choices
 
@@ -90,7 +90,19 @@ If `on-save` was accepted, use `shore-guard guards edit <path>` as the editor’
 
 Prove the setup with a temporary forbidden import written once as a relative import and once through an alias when aliases exist. Confirm both spellings report the same rule, then remove the temporary change. Resolve setup diagnostics and unknown imports before generating the baseline. In a monorepo, type checking uses the root `tsconfig.json`.
 
-## 6. Finish
+## 6. Agent instructions
+
+When `agent-instructions` is accepted, Shore Guard appends its managed section to
+the existing root `AGENTS.md` or casing variant. Relay its exact filename and any
+`project_doc_fallback_filenames` notice from apply. The section asks agents to lint
+their edits, use the active Git hook, and commit, push, then run `shore-guard verify`.
+
+Work on a branch other than the protected branch.
+Codex can also use its native patch hook installed by `shore-guard agents install codex`
+and reviewed via `/hooks`. Shell edits use the repository guidance. The Claude Code
+plugin still supplies its own edit hook, skills and slash commands.
+
+## 7. Finish
 
 Rerun `shore-guard guards apply --json` with no option and confirm it reports already applied before saying setup is complete.
 
