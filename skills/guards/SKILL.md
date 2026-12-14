@@ -60,6 +60,8 @@ Do not ask again about `present` items or recorded decisions. Do not proceed unt
 
 For approval option (a), run `shore-guard guards apply --blueprint <id> --choice shore --accept all --json`, `shore-guard guards apply --source <proposalPath> --choice shore --accept all --json`, or, for several codebases, `shore-guard guards apply --manifest .shore/architecture-manifest.json --choice shore --accept all --json`. Use `--choice existing` instead when the tools answer was (b). For approval option (c), pass `--accept <id,id> --decline <id,id>`, listing every undecided `needed` item exactly once; omit items that already have a recorded decision. A manifest problem exits 2 and identifies the codebase path; fix it in the manifest and rerun the same command. After a successful manifest apply, the manifest and proposals it references are removed, just as a discovery proposal is removed after a successful source apply.
 
+List every `data.globFindings` entry with its file, line, pattern, and known target modules. Existing Vite glob findings are grandfathered by file and count. For unsupported patterns, report “could not be analysed; not enforced.” New findings fail the edit and commit gates even when the file already has a glob allowance.
+
 Report every `data.steps` entry as `[x]` for `done`, `[ ]` for `skipped`, or `[!]` for `failed`, including `id` and `detail`. Report baseline counts. List every non-empty `data.unenforced` rule id. Report every `data.notSetUp` entry in plain words under this exact heading:
 
 **Not set up**

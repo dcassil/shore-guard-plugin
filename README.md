@@ -1,7 +1,7 @@
 # Shore Guard
 
 Shore Guard provides a standalone repository-health CLI and a Claude Code plugin.
-This artifact was built from monorepo commit `f510b54e82e295813146da96a0179e4591107c9c` (version `0.10.2`).
+This artifact was built from monorepo commit `050d2d5bfd4ecb02361d59c5ae30845c6077b894` (version `0.10.3`).
 
 ## Getting started
 

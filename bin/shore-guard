@@ -6,7 +6,7 @@ var __export = (target, all) => {
 };
 
 // <define:__SHORE_GUARD_BUILD__>
-var define_SHORE_GUARD_BUILD_default = { sha: "f510b54e82e295813146da96a0179e4591107c9c", version: "0.10.2" };
+var define_SHORE_GUARD_BUILD_default = { sha: "050d2d5bfd4ecb02361d59c5ae30845c6077b894", version: "0.10.3" };
 
 // ../core/src/config.ts
 import { readFile } from "node:fs/promises";
@@ -23221,7 +23221,7 @@ var NEXT_ESLINT_TYPESCRIPT_RESOLVER_VERSION = "3.10.1";
 function boundaryRuntime(config2) {
   return String.raw`import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tsParser from '@typescript-eslint/parser';
 import boundaries from 'eslint-plugin-boundaries';
@@ -23277,31 +23277,102 @@ function staticString(node) {
   return undefined;
 }
 
-function safeLocalGlob(node, file) {
-  const patterns = node?.type === 'ArrayExpression' ? node.elements : [node];
-  const owner = moduleName(file);
-  if (owner === undefined) return false;
-  // A single directory segment and a literal extension can be checked completely.
-  // Read every candidate, including symlinks, so one glob cannot cross module ownership.
-  const directory = dirname(file);
-  const entries = readdirSync(directory, { withFileTypes: true });
-  return patterns.every((pattern) => {
-    const match = /^\.\/([\w.-]*)(\*?)([\w.-]*)(\.[a-z0-9]+)$/iu.exec(staticString(pattern) ?? '');
-    if (match === null) return false;
-    const [, prefix, wildcard, suffix, extension] = match;
-    return entries.filter(({ name }) => wildcard === '*'
-      ? name.startsWith(prefix) && name.endsWith(suffix + extension)
-      : name === prefix + suffix + extension)
-      .every((entry) => !entry.isSymbolicLink() && moduleName(join(directory, entry.name)) === owner);
-  });
+const edgeKey = (from, to) => JSON.stringify([from, to]);
+const allowedEdges = new Set(shore.allowedEdges.map(({ from, to }) => edgeKey(from, to)));
+const forbiddenEdges = new Set(shore.forbiddenEdges.map(({ from, to }) => edgeKey(from, to)));
+const insideRoot = (file) => {
+  const path = relative(root, file);
+  return path !== '..' && !path.startsWith('..' + sep) && !isAbsolute(path);
+};
+
+// Vite accepts additional syntax whose resolution can depend on Vite configuration.
+// Only expand the filesystem subset we can check without executing that configuration.
+function globFiles(pattern, file) {
+  if (!/^(?:\/|\.\.?\/)[\w./*?-]+$/u.test(pattern)) return undefined;
+  const start = pattern.startsWith('/') ? root : dirname(file);
+  const parts = pattern.replace(/^\//u, '').split('/');
+  let base = start;
+  while (parts[0] === '.' || parts[0] === '..') base = resolve(base, parts.shift());
+  if (!insideRoot(base)) return undefined;
+  return matchFromRoot(relativePath(base).split('/').filter(Boolean), parts);
 }
+
+function matchFromRoot(prefix, patterns) {
+  const parts = [...prefix, ...patterns.filter(Boolean)];
+  if (patterns.some((part) => part === '.' || part === '..' || (part.includes('**') && part !== '**'))) return undefined;
+  const matches = new Set();
+  function visit(dir, index) {
+    const part = parts[index];
+    if (part === undefined) return true;
+    const last = index === parts.length - 1;
+    const literal = index < prefix.length;
+    const recursive = !literal && part === '**';
+    if (recursive && !last && !visit(dir, index + 1)) return false;
+    const matcher = literal ? undefined : new RegExp('^' + part.split(/([*?])/u).map((text) => text === '*' ? '.*'
+      : text === '?' ? '.' : text.replace(/[.*+?^$(){}|[\]\\]/gu, '\\$&')).join('') + '$', 'u');
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || (entry.name.startsWith('.') && !part.startsWith('.'))) continue;
+      if (!recursive && !(matcher?.test(entry.name) ?? entry.name === part)) continue;
+      const path = join(dir, entry.name);
+      if (entry.isSymbolicLink()) return false;
+      if (last && entry.isFile()) matches.add(path);
+      if (entry.isDirectory() && (recursive || !last) && !visit(path, recursive ? index : index + 1)) return false;
+    }
+    return true;
+  }
+  return visit(root, 0) ? matches : undefined;
+}
+
+const globImports = {
+  meta: { schema: [], messages: {
+    edge: 'Vite glob {{pattern}} reaches {{modules}}. Undeclared or forbidden targets from {{owner}}: {{denied}}. Use an allowed module or narrow the glob.',
+    unchecked: 'Vite glob {{pattern}} could not be analysed; not enforced. Reached modules (when known): {{modules}}. Use supported literal patterns without options.',
+  } },
+  create(context) {
+    return {
+      CallExpression(node) {
+        const { callee } = node;
+        if (callee.type !== 'MemberExpression' || callee.object.type !== 'MetaProperty'
+          || callee.object.meta.name !== 'import' || callee.object.property.name !== 'meta'
+          || (callee.computed ? staticString(callee.property) : callee.property.name) !== 'glob') return;
+        const file = context.physicalFilename;
+        const owner = moduleName(file);
+        if (owner === undefined) return;
+        const argument = node.arguments[0];
+        const patterns = argument?.type === 'ArrayExpression' ? argument.elements : [argument];
+        const modules = new Set();
+        let unchecked = node.arguments.length !== 1 || patterns.length === 0;
+        for (const expression of patterns) {
+          const pattern = staticString(expression);
+          const matches = pattern === undefined ? undefined : globFiles(pattern, file);
+          if (matches === undefined) { unchecked = true; continue; }
+          for (const match of matches) {
+            const target = moduleName(match);
+            if (target === undefined) unchecked = true;
+            else modules.add(target);
+          }
+        }
+        const denied = [...modules].filter((target) => {
+          const edge = edgeKey(owner, target);
+          return target !== owner && (forbiddenEdges.has(edge) || !allowedEdges.has(edge));
+        }).sort();
+        if (unchecked || denied.length > 0) context.report({
+          node, messageId: unchecked ? 'unchecked' : 'edge',
+          data: {
+            pattern: JSON.stringify(staticString(argument) ?? (argument ? context.sourceCode.getText(argument) : '(missing pattern)')),
+            modules: JSON.stringify([...modules].sort()), owner, denied: denied.join(', '),
+          },
+        });
+      },
+    };
+  },
+};
 
 const setup = {
   meta: { schema: [], messages: {
     resolver: 'Shore Guard requires its configured TypeScript import resolver.',
     import: 'Use a statically resolvable import source for boundary validation.',
     require: 'Use a statically resolvable require source for boundary validation.',
-    glob: 'Use explicit imports or a same-directory Vite glob whose matches stay in this module.',
   } },
   create(context) {
     const report = (node, messageId) => context.report({ node, messageId });
@@ -23316,10 +23387,6 @@ const setup = {
         const { callee } = node;
         if (callee.type === 'Identifier' && callee.name === 'require'
           && staticString(node.arguments[0]) === undefined) report(node, 'require');
-        if (callee.type === 'MemberExpression' && callee.object.type === 'MetaProperty'
-          && callee.object.meta.name === 'import' && callee.object.property.name === 'meta'
-          && (callee.computed ? staticString(callee.property) : callee.property.name) === 'glob'
-          && !safeLocalGlob(node.arguments[0], context.physicalFilename)) report(node, 'glob');
       },
     };
   },
@@ -23336,6 +23403,7 @@ const shoreBoundaryConfig = [
     plugins: { 'shore-boundaries': { rules: {
       ...Object.fromEntries(shore.rules.map(({ id }) => [id, boundaries.rules.dependencies])),
       setup,
+      'glob-imports': globImports,
       'no-unknown-dependencies': boundaries.rules['no-unknown-dependencies'],
     } } },
     settings: {
@@ -23350,11 +23418,11 @@ const shoreBoundaryConfig = [
       'boundaries/elements': shore.elements,
       'boundaries/files': shore.descriptors,
     },
-    rules: Object.fromEntries(shore.rules.map(({ id, severity, policies }) => [
+    rules: { 'shore-boundaries/glob-imports': 'error', ...Object.fromEntries(shore.rules.map(({ id, severity, policies }) => [
       'shore-boundaries/' + id, [severity, {
         default: 'allow', checkAllOrigins: true, checkUnknownLocals: true, policies,
       }],
-    ])),
+    ])) },
   },
   ...(shore.guardedFiles.length === 0 ? [] : [{
     name: 'shore/resolved-boundary-validation',
@@ -23624,6 +23692,8 @@ function renderEslintBoundaries(pack, options2 = {}) {
     rules,
     notices,
     files,
+    allowedEdges: pack.modules.allowedEdges,
+    forbiddenEdges: pack.modules.forbiddenEdges,
     guardedFiles: guardAllFiles ? files : files.flatMap((file2) => [...guardedPaths].sort().map((pattern) => [file2, pattern])),
     ownership: ownership.map((name) => [name, ownershipSelectors[name]]),
     descriptors: [
@@ -23846,6 +23916,10 @@ export { default } from ${JSON.stringify(importPath(relative3(repoPath, overlay)
 
 // ../enforcement/src/eslint/diagnostics.ts
 var UNSUPPRESSIBLE_RULES = ["shore-boundaries/setup", "shore-boundaries/no-unknown-dependencies"];
+var GLOB_IMPORTS_RULE = "shore-boundaries/glob-imports";
+function expiresOnTouch(rule2) {
+  return isBoundaryRule(rule2) && rule2 !== GLOB_IMPORTS_RULE;
+}
 function isBoundaryRule(rule2) {
   return rule2.startsWith("shore-boundaries/");
 }
@@ -23856,7 +23930,10 @@ function isLintFileResult(value) {
 function parseLintResults(stdout) {
   const parsed = JSON.parse(stdout);
   if (!Array.isArray(parsed) || !parsed.every(isLintFileResult)) throw new Error("Invalid ESLint JSON results.");
-  return parsed;
+  return parsed.map((file2) => ({
+    ...file2,
+    messages: file2.messages.map((diagnostic) => diagnostic.ruleId === "shore-boundaries/setup" && diagnostic.messageId === "glob" && diagnostic.message === "Use explicit imports or a same-directory Vite glob whose matches stay in this module." ? { ...diagnostic, ruleId: GLOB_IMPORTS_RULE } : diagnostic)
+  }));
 }
 function countLintRules(messages) {
   const counts = /* @__PURE__ */ new Map();
@@ -23879,6 +23956,19 @@ async function generatedFileIgnoreArgs(repoPath) {
 
 // ../enforcement/src/eslint/baseline.ts
 var DEFAULT_SUPPRESSIONS_FILE = "eslint-suppressions.json";
+function globFinding(file2, line, message9) {
+  const details = /^Vite glob ("(?:[^"\\]|\\.)*") (reaches|could not be analysed; not enforced\. Reached modules \(when known\):) (\[.*?\])\./u.exec(message9);
+  const pattern = details?.[1] === void 0 ? void 0 : JSON.parse(details[1]);
+  const modules = details?.[3] === void 0 ? void 0 : JSON.parse(details[3]);
+  return {
+    file: file2,
+    line,
+    message: message9,
+    analysed: details?.[2] === "reaches",
+    pattern: typeof pattern === "string" ? pattern : "(unavailable with the legacy ESLint config)",
+    modules: Array.isArray(modules) ? modules.filter((item) => typeof item === "string") : []
+  };
+}
 async function sameContents(path2, source) {
   try {
     return await fs6.readFile(path2, "utf8") === source;
@@ -23927,10 +24017,12 @@ async function generateEslintBaseline(options2) {
     if (result3.exitCode > 1 || result3.stdout.trim() === "") {
       throw new Error(`ESLint baseline generation failed: ${result3.stderr.trim() || result3.stdout.trim() || String(result3.exitCode)}`);
     }
+    const globFindings = [];
     const entries = parseLintResults(result3.stdout).flatMap(({ filePath, messages }) => {
       const path2 = relative4(repoPath, filePath).replaceAll("\\", "/");
       const counts = countLintRules(messages);
-      for (const { ruleId, message: message9 } of messages) {
+      for (const { ruleId, message: message9, line } of messages) {
+        if (ruleId === GLOB_IMPORTS_RULE) globFindings.push(globFinding(path2, line ?? 1, message9));
         if (ruleId === null || UNSUPPRESSIBLE_RULES.includes(ruleId)) {
           throw new Error(`Resolve ESLint diagnostics before generating suppressions: ${path2} [${ruleId ?? "ESLint"}] ${message9}`);
         }
@@ -23941,11 +24033,11 @@ async function generateEslintBaseline(options2) {
     });
     const baseline = Object.fromEntries(entries);
     const source = options2.preserveExisting === true ? await mergeExistingBaseline(outputPath, baseline) : JSON.stringify(baseline, null, 2);
-    if (await sameContents(outputPath, source)) return { path: outputPath, version: installation.version, changed: false };
+    if (await sameContents(outputPath, source)) return { path: outputPath, version: installation.version, changed: false, globFindings };
     await fs6.mkdir(dirname4(outputPath), { recursive: true });
     await fs6.writeFile(publishPath, source, { encoding: "utf8", flag: "w" });
     await fs6.rename(publishPath, outputPath);
-    return { path: outputPath, version: installation.version, changed: true };
+    return { path: outputPath, version: installation.version, changed: true, globFindings };
   } finally {
     await fs6.rm(publishPath, { force: true });
     await fs6.rm(temporaryDirectory, { recursive: true, force: true });
@@ -24321,7 +24413,7 @@ function formatLintResult(result3, repoPath, baseline, touched) {
     const counts = countLintRules(messages);
     return messages.filter(({ ruleId }) => {
       if (ruleId === null || UNSUPPRESSIBLE_RULES.includes(ruleId)) return true;
-      if (touched.has(path2) && isBoundaryRule(ruleId)) return true;
+      if (touched.has(path2) && expiresOnTouch(ruleId)) return true;
       return (counts.get(ruleId) ?? 0) > (rules?.[ruleId]?.count ?? 0);
     }).map((message9) => {
       const location = `${path2}:${String(message9.line ?? 1)}:${String(message9.column ?? 1)}`;
@@ -24350,7 +24442,7 @@ async function runEslint(options2) {
   }
   const baseline = parseSuppressionBaseline(source, suppressions);
   const touched = new Set(options2.touchedPaths);
-  const exemptedTouchedPaths = Object.entries(baseline).filter(([path2, rules]) => touched.has(path2.replace(/^\.\//u, "")) && Object.keys(rules).some(isBoundaryRule)).map(([path2]) => path2);
+  const exemptedTouchedPaths = Object.entries(baseline).filter(([path2, rules]) => touched.has(path2.replace(/^\.\//u, "")) && Object.keys(rules).some(expiresOnTouch)).map(([path2]) => path2);
   const temporary = await fs11.mkdtemp(join17(os2.tmpdir(), "shore-eslint-view-"));
   try {
     const view = join17(temporary, "eslint-suppressions.json");
@@ -27328,6 +27420,7 @@ async function runGuardsApply(options2) {
   }
   const tracker = progressTracker(options2, plan, choice, source.reference, source.sources, setup.decisions, existingState, prepared.progress, runtime.fs);
   const resumedFrom = prepared.applicable ? firstIncomplete(tracker.progress.completed) : void 0;
+  let globFindings;
   let typecheck;
   const operations = [
     { id: "plan", run: () => {
@@ -27340,7 +27433,9 @@ async function runGuardsApply(options2) {
       if (result4.step.status === "failed") throw new Error(result4.step.detail);
     } },
     { id: "render-eslint", run: () => renderEslintStep(options2, source.pack, runtime.fs, runtime.operations, steps, tracker.files) },
-    { id: "baseline-eslint", run: () => baselineEslintStep(options2, runtime.operations, steps, tracker.files) },
+    { id: "baseline-eslint", run: async () => {
+      globFindings = await baselineEslintStep(options2, runtime.operations, steps, tracker.files);
+    } },
     { id: "config", run: async () => {
       typecheck = await configStep(options2, plan, setup.decisions, runtime.fs, steps, tracker.files);
     } },
@@ -27372,11 +27467,11 @@ async function runGuardsApply(options2) {
     ...typecheck?.enabled === false ? [typecheck.message] : []
   ];
   const result3 = success6(
-    summary4.join(" "),
+    [summary4.join(" "), ...(globFindings ?? []).map(({ file: file2, line, message: message9 }) => `${file2}:${String(line)} ${message9}`)].join("\n"),
     steps,
     [],
     setup.notSetUp,
-    { ...resumedFrom === void 0 ? {} : { resumedFrom }, ...typecheck === void 0 ? {} : { typecheck } }
+    { ...resumedFrom === void 0 ? {} : { resumedFrom }, ...typecheck === void 0 ? {} : { typecheck }, ...globFindings === void 0 ? {} : { globFindings } }
   );
   return source.sources === void 0 || !isRecord9(result3.data) ? result3 : { ...result3, data: { ...result3.data, sources: source.sources } };
 }
@@ -27503,11 +27598,12 @@ export { default } from './${renderedPath}';
 }
 async function baselineEslintStep(options2, operations, steps, files) {
   const path2 = options2.inventory.eslint.suppressionsPath ?? DEFAULT_ESLINT_BASELINE;
-  await operations.baselineEslint({ repoPath: options2.root, configPath: ESLINT_PATH, suppressionsPath: path2, preserveExisting: true });
+  const result3 = await operations.baselineEslint({ repoPath: options2.root, configPath: ESLINT_PATH, suppressionsPath: path2, preserveExisting: true });
   const baseline = JSON.parse(await nodeFs3.readFile(join27(options2.root, path2), "utf8"));
   const violations = countLeaves(baseline);
   files.push(path2);
   steps.push({ id: "baseline-eslint", status: "done", detail: `grandfathered ${String(violations)} ESLint violations` });
+  return result3.globFindings;
 }
 async function configStep(options2, plan, setup, fs20, steps, files) {
   const configPath = join27(options2.root, ".shore/guard.json");
