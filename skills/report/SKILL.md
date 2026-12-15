@@ -94,3 +94,5 @@ Thank the user and note that the report helps make Shore Guard work on more stac
 
 Manual:
 Review the filing result and relay its final status.
+
+If saving consent reports drift in `.shore/guard.json`, follow the doctor skill to review the config before retrying.

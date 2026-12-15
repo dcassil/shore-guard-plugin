@@ -136,7 +136,7 @@ In no more than about ten lines, summarize the modules, main forbidden dependenc
 
 On stop, change nothing. On proceed, follow the guards skill (`shore-guard:guards`) with `--manifest .shore/architecture-manifest.json` for several codebases or the selected source option for a single codebase. If the full steps of that skill are not in your context, read ${CLAUDE_PLUGIN_ROOT}/skills/guards/SKILL.md before doing anything else; do not proceed from this summary alone.
 
-After setup, tell the user to review the pull request or, on the current branch, recap what was written. State plainly: From here, the rules belong to this repository. Your agent may add, change, or remove them as the architecture evolves, and Shore Guard will not change them again.
+After setup, tell the user to review the pull request or, on the current branch, recap what was written. State plainly: From here, the rules belong to this repository. Your agent may add, change, or remove them as the architecture evolves. Explicitly reapplying guards can regenerate these files from the original source.
 
 ## 7. Offer catalog submission
 

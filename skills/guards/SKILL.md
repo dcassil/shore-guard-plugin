@@ -66,7 +66,7 @@ Report every `data.steps` entry as `[x]` for `done`, `[ ]` for `skipped`, or `[!
 
 **Not set up**
 
-On exit 6 naming undecided items, ask about exactly those items and rerun with their decisions. On exit 6 for managed-file drift, show every file and ask whether to rerun with `--force`. Add it only after explicit yes, preserving source, tools choice, decisions, and JSON output.
+On exit 6 naming undecided items, ask about exactly those items and rerun with their decisions. On exit 6 for managed-file drift, show every file and ask whether to rerun with `--force`. Add it only after explicit yes, preserving source, tools choice, decisions, and JSON output. A forced reapply can reuse an available, unchanged source saved in state. If it asks for a source, pass the original `--blueprint`, `--source`, or `--manifest`. For an intentional `.shore/guard.json` edit, follow the doctor skill to accept the reviewed config.
 
 On exit 6 saying guards are already set up from another blueprint or proposal, stop and relay the message. Shore Guard does not replace an existing setup; the repository's rules are changed directly.
 
@@ -78,6 +78,10 @@ After fixing the cause, rerun the same apply command with the same source, tools
 
 If the same step fails twice with the same detail, or a fix lacks user approval, stop and report the blocker, attempts, and incomplete setup. Then follow the report skill (`shore-guard:report`) with stage guards and outcome `partial`.
 
+### Validate before the setup commit
+
+Review the generated rules, baselines, and other changes to be staged. Then run `git add -A && shore-guard guards enforce --staged` before committing. Resolve any findings and rerun the staged check. The `--all` mode validates a committed checkout.
+
 ### CI enforcement
 
 If no CI was found and `ci` was accepted, apply creates `.github/workflows/shore-guard.yml`; show the user that file. If CI exists, add one step to the most suitable existing pull-request workflow. Ensure checkout has full history, then run the package manager's `guard:rules` script with `--baseline-ref` set to the pull request's base commit. For GitHub, the argument is `${{ github.event.pull_request.base.sha }}`. The package script runs `shore-guard guards enforce --all`.
@@ -86,9 +90,9 @@ Hooks can be skipped by a developer; CI is the check that cannot be skipped loca
 
 ## 5. Set up on-save checking for this stack
 
-Boundary rules run in the pre-commit hook through `npx --no-install shore-guard guards enforce --staged` and in CI through `shore-guard guards enforce --all`; `shore-guard verify` includes the same all-files check. `shore-guard check` is the Shore health check. Local enforcement runs without a login or remote service. A staged check requires working-tree source and resolver inputs to match the index and explains which inputs must be staged or set aside. The commit hook also runs typecheck on every commit; `.shore/guard.json` `commitChecks.typecheck: false` turns it off for commits only, while `--all` always typechecks.
+Boundary rules run in the pre-commit hook through `npx --no-install shore-guard guards enforce --staged` and in CI through `shore-guard guards enforce --all`; `shore-guard verify` includes the same all-files check. `shore-guard check` is the Shore health check. Local enforcement runs without a login or remote service. A staged check requires working-tree source and resolver inputs to match the index and explains which inputs must be staged or set aside. The commit hook, all-files check, and verify honor `commitChecks.typecheck` in `.shore/guard.json`. Follow the doctor skill to accept intentional config changes.
 
-If `on-save` was accepted, use `shore-guard guards edit <path>` as the editor’s save command. It runs the same uncached resolved ESLint rules as the hook and CI. The Claude Code edit hook uses that command automatically. If `on-save` was declined, report that decision under **Not set up**.
+If `on-save` was accepted, use `shore-guard guards edit <path>` as the editor’s save command. It runs the same uncached resolved ESLint rules as the hook and CI. The Claude Code edit hook uses that command automatically. Completion verification records the installed edit gate as skipped because it runs at edit time. If `on-save` was declined, report that decision under **Not set up**.
 
 Prove the setup with a temporary forbidden import written once as a relative import and once through an alias when aliases exist. Confirm both spellings report the same rule, then remove the temporary change. Resolve setup diagnostics and unknown imports before generating the baseline. In a monorepo, type checking uses the root `tsconfig.json`.
 
@@ -112,6 +116,6 @@ When `commit-hook` was accepted, prove the hook with a real commit attempt on a 
 
 `shore-guard check` and `shore-guard verify` refuse to run with uncommitted changes and need the commit on a branch Shore has scanned, so run `shore-guard check` only after the generated files are committed and pushed; exit 7 before that is expected and is not a failed setup.
 
-Explain that saves run the single-file check when accepted, boundary rules run in the commit hook and CI, `shore-guard verify` includes the all-files check, `shore-guard check` checks Shore health, and the baseline only shrinks. Explain that setup choices live in `.shore/guard.json` under `setupDecisions`, and commit-only typechecking is controlled by `commitChecks.typecheck`. Tell the user to review the pull request or recap current-branch changes. State plainly: From here, the rules belong to this repository. Your agent may add, change, or remove them as the architecture evolves, and Shore Guard will not change them again.
+Explain that saves run the single-file check when accepted, boundary rules run in the commit hook and CI, `shore-guard verify` includes the all-files check, `shore-guard check` checks Shore health, and the baseline only shrinks. Explain that setup choices live in `.shore/guard.json` under `setupDecisions`, and commit-only typechecking is controlled by `commitChecks.typecheck`. Tell the user to review the pull request or recap current-branch changes. State plainly: From here, the rules belong to this repository. Your agent may add, change, or remove them as the architecture evolves. Explicitly reapplying guards can regenerate these files from the original source.
 
 Then follow the report skill (`shore-guard:report`) with stage guards.

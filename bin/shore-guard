@@ -6,7 +6,7 @@ var __export = (target, all) => {
 };
 
 // <define:__SHORE_GUARD_BUILD__>
-var define_SHORE_GUARD_BUILD_default = { sha: "050d2d5bfd4ecb02361d59c5ae30845c6077b894", version: "0.10.3" };
+var define_SHORE_GUARD_BUILD_default = { sha: "fa0c73f8c8fb8f6691ba99ff8a7935d8deaeeaba", version: "0.10.4" };
 
 // ../core/src/config.ts
 import { readFile } from "node:fs/promises";
@@ -20299,9 +20299,13 @@ async function verify(options2, dependencies = {}) {
     }
     const gate = discovered.gate;
     if (!gate.isApplicable(context)) {
-      const why = "Gate reported that it is not applicable to this repository.";
-      skippedGates.push({ id: gate.id, why });
-      entries.push(entry(gate, { outcome: "skipped", reasons: [{ code: "not-applicable", message: why, remediation: "No action is required." }], evidence: {} }));
+      const reason = gate.inapplicableReason ?? {
+        code: "not-applicable",
+        message: "Gate reported that it is not applicable to this repository.",
+        remediation: "No action is required."
+      };
+      skippedGates.push({ id: gate.id, why: reason.message });
+      entries.push(entry(gate, { outcome: "skipped", reasons: [reason], evidence: {} }));
       continue;
     }
     entries.push(entry(gate, await containedRun(gate, context)));
@@ -20584,9 +20588,13 @@ async function fingerprintManagedFiles(root, managedPaths, fs20) {
       return { status: "file-error", path: path2, reason: message(error62) };
     }
   }
+  return { status: "ok", fingerprint: combineFingerprints(files) };
+}
+function combineFingerprints(files) {
+  const sorted = [...files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   const aggregate = createHash("sha256");
-  for (const file2 of files) aggregate.update(file2.path).update("\0").update(file2.sha256).update("\n");
-  return { status: "ok", fingerprint: { sha256: aggregate.digest("hex"), files } };
+  for (const file2 of sorted) aggregate.update(file2.path).update("\0").update(file2.sha256).update("\n");
+  return { sha256: aggregate.digest("hex"), files: sorted };
 }
 function resolveManagedPath(root, path2) {
   const full = resolve(root, path2);
@@ -20652,6 +20660,7 @@ var guardsManifestSourceSchema = external_exports.object({
 var guardsStateSchema = external_exports.object({
   sourceHash: external_exports.string().min(1),
   sourceId: external_exports.string().min(1),
+  source: guardsSourceSchema.optional(),
   choice: external_exports.enum(["shore", "existing"]),
   appliedAt: external_exports.iso.datetime(),
   files: external_exports.array(external_exports.string()),
@@ -20752,20 +20761,27 @@ function isRecord(value) {
 }
 async function saveState(root, state, fs20 = nodeFileSystem) {
   const path2 = statePath(root);
-  const tmp = `${path2}.${randomUUID()}.tmp`;
   try {
     const validated = shoreStateSchema.parse(state);
-    await fs20.mkdir(dirname3(path2), { recursive: true });
-    await fs20.writeFile(tmp, `${JSON.stringify(validated, null, 2)}
-`);
-    await fs20.rename(tmp, path2);
+    await writeAtomic(path2, `${JSON.stringify(validated, null, 2)}
+`, fs20);
     return { status: "ok", path: path2 };
+  } catch (error62) {
+    return { status: "error", path: path2, reason: message2(error62) };
+  }
+}
+async function writeAtomic(path2, text3, fs20) {
+  const tmp = `${path2}.${randomUUID()}.tmp`;
+  try {
+    await fs20.mkdir(dirname3(path2), { recursive: true });
+    await fs20.writeFile(tmp, text3);
+    await fs20.rename(tmp, path2);
   } catch (error62) {
     try {
       await fs20.unlink(tmp);
     } catch {
     }
-    return { status: "error", path: path2, reason: message2(error62) };
+    throw error62;
   }
 }
 function corrupt(path2, reason) {
@@ -20776,6 +20792,40 @@ function isNodeError4(error62) {
 }
 function message2(error62) {
   return error62 instanceof Error ? error62.message : String(error62);
+}
+async function saveManagedState(root, state, changedPaths, fs20 = nodeFileSystem) {
+  const managed = new Set(state.managedPaths);
+  const changed = new Set(changedPaths);
+  const current = await fingerprintManagedFiles(root, changedPaths.filter((path2) => managed.has(path2)), fs20);
+  if (current.status !== "ok") throw new Error(`${current.path}: ${current.reason}`);
+  const preserved = state.fingerprint.files.filter(({ path: path2 }) => managed.has(path2) && !changed.has(path2));
+  const fingerprint = combineFingerprints([...preserved, ...current.fingerprint.files]);
+  const saved = await saveState(root, { ...state, fingerprint }, fs20);
+  if (saved.status === "error") throw new Error(saved.reason);
+}
+async function writeManagedFile(root, relativePath, text3, state, fs20 = nodeFileSystem) {
+  const path2 = resolveManagedPath(root, relativePath);
+  if (path2 === void 0) throw new Error(`Path escapes repository: ${relativePath}`);
+  if (state === void 0) {
+    await writeAtomic(path2, text3, fs20);
+    return;
+  }
+  const previous = await fs20.readFile(path2).then((contents) => contents.toString("utf8"), (error62) => {
+    if (!isNodeError4(error62) || error62.code !== "ENOENT") throw error62;
+    return void 0;
+  });
+  await writeAtomic(path2, text3, fs20);
+  try {
+    await saveManagedState(root, state, [relativePath], fs20);
+  } catch (error62) {
+    try {
+      if (previous === void 0) await fs20.unlink(path2);
+      else await writeAtomic(path2, previous, fs20);
+    } catch (restoreError) {
+      throw new Error(`Could not save state: ${message2(error62)}. Could not restore ${relativePath}: ${message2(restoreError)}`);
+    }
+    throw error62;
+  }
 }
 
 // ../core/src/probes/ci.ts
@@ -21914,7 +21964,7 @@ async function runDoctor(root, deps = {}) {
     const current = await fingerprintManagedFiles(root, state.state.managedPaths, nodeFileSystem);
     if (current.status === "ok") {
       const drift = detectDrift(state.state.fingerprint, current.fingerprint);
-      if (drift.status === "drifted") add(diag("drift", "error", `Managed-file drift: ${drift.files.map((f) => `${f.path} (${f.change})`).join(", ")}.`, "Review changes and explicitly adopt or restore them.", drift.files.map((f) => f.path)), EXIT_CODES.userDecisionRequired);
+      if (drift.status === "drifted") add(diag("drift", "error", `Managed-file drift: ${drift.files.map((f) => `${f.path} (${f.change})`).join(", ")}.`, drift.files.some(({ path: path2, change }) => path2 === ".shore/guard.json" && change !== "deleted") ? "Review the config, then run shore-guard doctor --accept-config to accept intentional config edits. Review or restore any other changed files." : "Review or restore the changed files.", drift.files.map((f) => f.path)), EXIT_CODES.userDecisionRequired);
       else add(diag("drift", "info", "Managed files match initialized state.", "No action required."));
     } else add(diag("drift", "error", `${current.path}: ${current.reason}`, "Repair the managed path and rerun doctor.", [current.path]), EXIT_CODES.config);
   } else if (state.status !== "not-found") add(diag("state", "error", "State file is unreadable or unsupported.", "Inspect .shore/state.json; do not silently reset it.", [".shore/state.json"]), EXIT_CODES.config);
@@ -21922,6 +21972,27 @@ async function runDoctor(root, deps = {}) {
   if (gate.status === "unavailable") add(diag("gate", "warning", "Verification gate availability could not be confirmed.", gate.remediation));
   else add(diag("gate", "info", "Verification gate is available.", "No action required."));
   return { command: "doctor", outcome: verdict.exit === 0 ? "pass" : "error", exitCode: verdict.exit, message: findings.map((f) => `[${f.severity}] ${f.problem} Remediation: ${f.remediation}${f.evidence.length ? ` Evidence: ${f.evidence.join(", ")}` : ""}`).join("\n") };
+}
+async function acceptDoctorConfig(root) {
+  const path2 = ".shore/guard.json";
+  const result3 = (exitCode3, message9) => ({
+    command: "doctor",
+    outcome: exitCode3 === EXIT_CODES.pass ? "pass" : "error",
+    exitCode: exitCode3,
+    message: message9
+  });
+  const loaded = await loadState(root);
+  if (loaded.status !== "ok" || !loaded.state.managedPaths.includes(path2)) {
+    return result3(EXIT_CODES.config, "A valid Shore state tracking .shore/guard.json is required.");
+  }
+  const config2 = await loadGuardConfig(root);
+  if (config2.status !== "ok") return result3(EXIT_CODES.config, "Restore or repair .shore/guard.json before accepting it.");
+  try {
+    await saveManagedState(root, { ...loaded.state, updatedAt: (/* @__PURE__ */ new Date()).toISOString() }, [path2]);
+    return result3(EXIT_CODES.pass, "Accepted the current .shore/guard.json fingerprint. Run shore-guard doctor to check setup.");
+  } catch (error62) {
+    return result3(EXIT_CODES.config, error62 instanceof Error ? error62.message : String(error62));
+  }
 }
 async function defaultRemote(root, config2, git) {
   try {
@@ -24595,6 +24666,7 @@ async function checkBaselineGrowth(options2) {
 }
 
 // ../enforcement/src/gates/enforce.ts
+var STAGED_VALIDATION = "To validate changes before committing, stage the lint inputs and run shore-guard guards enforce --staged.";
 async function exists3(path2) {
   try {
     await fs13.access(path2);
@@ -24630,7 +24702,7 @@ async function runEnforcement(options2) {
   let files = [];
   try {
     const head = await currentLintHead(repoPath);
-    if (head === void 0 && !staged) throw new Error("All-files enforcement requires a committed HEAD.");
+    if (head === void 0 && !staged) throw new Error(`All-files enforcement requires a committed HEAD. ${STAGED_VALIDATION}`);
     const base = options2.baselineRef === void 0 ? staged || head === void 0 ? head : await firstParent(repoPath, head) : await resolveLintRef(repoPath, options2.baselineRef);
     const tracked = staged ? await gitPaths(repoPath, ["ls-files", "-z"]) : await gitPaths(repoPath, ["ls-tree", "-rz", "--name-only", head ?? "HEAD"]);
     const touched = staged ? await gitPaths(repoPath, ["diff", "--cached", "--no-renames", "--name-only", "-z", ...head === void 0 ? [] : [head]]) : base === void 0 ? tracked : await gitPaths(repoPath, ["diff", "--no-renames", "--name-only", "-z", base, head ?? "HEAD"]);
@@ -24646,15 +24718,15 @@ async function runEnforcement(options2) {
     }
     const dirty = unstaged.filter(lintInput);
     if (dirty.length > 0) {
-      return { exitCode: 2, message: `Git lint inputs differ from the ${staged ? "index" : "committed HEAD"}: ${dirty.join(", ")}. Stage or stash the edits before validation.`, files };
+      return { exitCode: 2, message: `Git lint inputs differ from the ${staged ? "index" : "committed HEAD"}: ${dirty.join(", ")}. ${staged ? "Stage or stash the edits before validation." : `Stash the edits to validate HEAD. ${STAGED_VALIDATION}`}`, files };
     }
     const untracked = await gitPaths(repoPath, ["ls-files", "--others", "--exclude-standard", "-z", "--", ".", ":(exclude,glob)**/node_modules/**"]);
     const shadowInputs = untracked.filter(lintInput);
     if (shadowInputs.length > 0) {
-      return { exitCode: 2, message: `Untracked files can change ESLint resolution: ${shadowInputs.join(", ")}. Stage or stash them before validation.`, files };
+      return { exitCode: 2, message: `Untracked files can change ESLint resolution: ${shadowInputs.join(", ")}. ${staged ? "Stage or stash them before validation." : `Stash them to validate HEAD. ${STAGED_VALIDATION}`}`, files };
     }
-    if (!trackedSet.has(ESLINT_CONFIG)) throw new Error(`Missing ${staged ? "staged" : "committed"} ESLint configuration ${ESLINT_CONFIG}.`);
-    if (!trackedSet.has(suppressions)) throw new Error(`Missing ${staged ? "staged" : "committed"} ESLint suppressions baseline ${suppressions}.`);
+    if (!trackedSet.has(ESLINT_CONFIG)) throw new Error(`Missing ${staged ? "staged" : "committed"} ESLint configuration ${ESLINT_CONFIG}.${staged ? "" : ` ${STAGED_VALIDATION}`}`);
+    if (!trackedSet.has(suppressions)) throw new Error(`Missing ${staged ? "staged" : "committed"} ESLint suppressions baseline ${suppressions}.${staged ? "" : ` ${STAGED_VALIDATION}`}`);
     const graph = await exists3(join18(repoPath, ".dependency-cruiser.shore.mjs"));
     await assertGateBaselines(repoPath, graph);
     const growthMessage = await checkEslintRatchet(repoPath, suppressions, base, trackedSet);
@@ -24789,6 +24861,11 @@ var editGateRegistration = {
   id: "shore-guard.edit",
   version: "1",
   provenance: "@shore/guard-enforcement",
+  inapplicableReason: {
+    code: "edit-time-only",
+    message: "This gate checks individual files at edit time. There is no edit event to check during completion verification.",
+    remediation: "No action is required."
+  },
   isApplicable: (context) => enforcementPort(context)?.postToolUseInput !== void 0,
   run: async (context) => {
     const port = enforcementPort(context);
@@ -25189,7 +25266,7 @@ function translateLegacyConfig(legacy) {
   for (const key of Object.keys(legacy).filter((key2) => !known.has(key2))) settings.push({ setting: key, disposition: "unknown", reason: "No safe translation is known." });
   return { config: config2, settings };
 }
-async function migrateLegacyConfig(root) {
+async function migrateLegacyConfig(root, state) {
   const source = join20(root, ".shoreguard.json");
   const destination = join20(root, ".shore", "guard.json");
   if (!await exists5(source)) return { status: "not-found" };
@@ -25202,9 +25279,8 @@ async function migrateLegacyConfig(root) {
   }
   if (!record3(parsed)) return { status: "invalid", source, reason: "expected a JSON object" };
   const translated = translateLegacyConfig(parsed);
-  await fs15.mkdir(join20(root, ".shore"), { recursive: true });
-  await fs15.writeFile(destination, `${JSON.stringify(translated.config, null, 2)}
-`);
+  await writeManagedFile(root, ".shore/guard.json", `${JSON.stringify(translated.config, null, 2)}
+`, state);
   return { status: "migrated", source, destination, settings: translated.settings };
 }
 
@@ -25339,12 +25415,6 @@ async function runInit(root, dependencies = {}) {
     return { command: "init", outcome: "pass", exitCode: EXIT_CODES.pass, message: formatPlan(plan), data: { plan } };
   }
   const clock = dependencies.clock ?? systemClock;
-  const migration = await migrateLegacyConfig(root);
-  if (migration.status === "conflict") return result2(EXIT_CODES.userDecisionRequired, "error", "Both .shoreguard.json and .shore/guard.json exist; no file was overwritten. Choose which configuration to keep, then rerun init.");
-  if (migration.status === "invalid") return result2(EXIT_CODES.config, "error", `Legacy .shoreguard.json is invalid: ${migration.reason}`);
-  const migrationNote = migration.status === "migrated" ? ` Migrated .shoreguard.json (${migration.settings.map((item) => `${item.setting}:${item.disposition}`).join(", ")}).` : "";
-  const existingConfig = await loadGuardConfig(root);
-  if (existingConfig.status === "invalid") return result2(EXIT_CODES.config, "error", `Existing .shore/guard.json is invalid: ${existingConfig.reason}. Repair it or move it aside before rerunning init.`);
   const prior = await loadState(root);
   if (prior.status === "corrupt" || prior.status === "unsupported-version") return result2(EXIT_CODES.config, "error", formatStateFailure(prior));
   if (prior.status === "ok") {
@@ -25353,6 +25423,13 @@ async function runInit(root, dependencies = {}) {
     const drift = detectDrift(prior.state.fingerprint, current.fingerprint);
     if (drift.status === "drifted") return result2(EXIT_CODES.userDecisionRequired, "error", `Managed files have drifted; no files were overwritten: ${drift.files.map((f) => `${f.path} (${f.change})`).join(", ")}. Review the edits and choose whether to accept or restore them.`);
   }
+  const migrationState = prior.status === "ok" && prior.state.managedPaths.includes(".shore/guard.json") ? { ...prior.state, updatedAt: clock.now().toISOString() } : void 0;
+  const migration = await migrateLegacyConfig(root, migrationState);
+  if (migration.status === "conflict") return result2(EXIT_CODES.userDecisionRequired, "error", "Both .shoreguard.json and .shore/guard.json exist; no file was overwritten. Choose which configuration to keep, then rerun init.");
+  if (migration.status === "invalid") return result2(EXIT_CODES.config, "error", `Legacy .shoreguard.json is invalid: ${migration.reason}`);
+  const migrationNote = migration.status === "migrated" ? ` Migrated .shoreguard.json (${migration.settings.map((item) => `${item.setting}:${item.disposition}`).join(", ")}).` : "";
+  const existingConfig = await loadGuardConfig(root);
+  if (existingConfig.status === "invalid") return result2(EXIT_CODES.config, "error", `Existing .shore/guard.json is invalid: ${existingConfig.reason}. Repair it or move it aside before rerunning init.`);
   const configuredId = existingConfig.status === "ok" ? existingConfig.config.repoConnectionId : void 0;
   const connection = await resolveInitConnection(root, dependencies.connection, configuredId, dependencies.explicitRepo);
   if (connection.status === "decision") return repositoryDecision2(connection);
@@ -25363,10 +25440,12 @@ async function runInit(root, dependencies = {}) {
   if (prior.status === "ok" && prior.state.run.completedAt) {
     let message9 = "Shore Guard is already initialized; no changes made.";
     if (connectionChanged) {
-      await writeConfig(root, connection.repoConnectionId);
       const managedPaths = [.../* @__PURE__ */ new Set([...prior.state.managedPaths, ".shore/guard.json"])];
-      const fingerprint2 = await requiredFingerprint(root, managedPaths);
-      await requireSaved(root, { ...prior.state, managedPaths, updatedAt: clock.now().toISOString(), fingerprint: fingerprint2 });
+      try {
+        await writeConfig(root, connection.repoConnectionId, { ...prior.state, managedPaths, updatedAt: clock.now().toISOString() });
+      } catch (error62) {
+        return result2(EXIT_CODES.config, "error", error62 instanceof Error ? error62.message : String(error62));
+      }
       message9 = configuredId === void 0 ? `Connected repository ${connection.repository}.` : `Re-linked repository ${connection.repository} (${connection.repoConnectionId}).`;
     }
     return result2(EXIT_CODES.pass, "pass", await withCommitReminder(root, summary(message9, findings)));
@@ -25405,14 +25484,13 @@ function repositoryDecision2(choice) {
 function formatCandidates(candidates) {
   return candidates.map(({ fullName, repoConnectionId }) => `- ${fullName} (${repoConnectionId})`);
 }
-async function writeConfig(root, repoConnectionId) {
+async function writeConfig(root, repoConnectionId, state) {
   const existing = await loadGuardConfig(root);
   if (existing.status === "invalid") throw new Error(`existing config is invalid: ${existing.reason}`);
   if (existing.status === "ok" && existing.config.repoConnectionId === repoConnectionId) return;
   const config2 = existing.status === "ok" ? existing.config : { schemaVersion: 1 };
-  await fs17.mkdir(join22(root, ".shore"), { recursive: true });
-  await fs17.writeFile(join22(root, ".shore", "guard.json"), `${JSON.stringify({ ...config2, repoConnectionId }, null, 2)}
-`);
+  await writeManagedFile(root, ".shore/guard.json", `${JSON.stringify({ ...config2, repoConnectionId }, null, 2)}
+`, state);
 }
 async function updateGitignore(root) {
   const path2 = join22(root, ".gitignore");
@@ -25707,11 +25785,11 @@ function healthHeading(result3) {
 }
 
 // src/commands/discover-io.ts
-import { access as access9, mkdir as mkdir8, rename as rename3, unlink as unlink3, writeFile as writeFile11 } from "node:fs/promises";
+import { access as access9, mkdir as mkdir6, rename as rename3, unlink as unlink3, writeFile as writeFile10 } from "node:fs/promises";
 import { dirname as dirname6, resolve as resolve13 } from "node:path";
 async function writeDiscoveryProposal(root, proposal, output2, clock = { now: () => /* @__PURE__ */ new Date() }) {
   const path2 = output2 === void 0 ? await availableDefaultPath(root, clock.now()) : resolve13(root, output2);
-  await writeAtomic(path2, `${JSON.stringify(proposal, null, 2)}
+  await writeAtomic2(path2, `${JSON.stringify(proposal, null, 2)}
 `);
   return output2 === void 0 ? relativeProposalPath(root, path2) : output2;
 }
@@ -25729,9 +25807,9 @@ async function writeMultiDiscovery(root, proposals, manifest, clock = { now: () 
   const committed = [];
   try {
     for (const file2 of files) {
-      await mkdir8(dirname6(file2.target), { recursive: true });
+      await mkdir6(dirname6(file2.target), { recursive: true });
       const temp = `${file2.target}.shore-guard-tmp`;
-      await writeFile11(temp, file2.contents);
+      await writeFile10(temp, file2.contents);
       temporary.push(temp);
     }
     for (const file2 of files) {
@@ -25769,10 +25847,10 @@ async function exists6(path2) {
     return false;
   }
 }
-async function writeAtomic(path2, contents) {
-  await mkdir8(dirname6(path2), { recursive: true });
+async function writeAtomic2(path2, contents) {
+  await mkdir6(dirname6(path2), { recursive: true });
   const temporary = `${path2}.shore-guard-tmp`;
-  await writeFile11(temporary, contents);
+  await writeFile10(temporary, contents);
   await rename3(temporary, path2);
 }
 function relativeProposalPath(root, path2) {
@@ -26010,7 +26088,7 @@ function failure3(exitCode3, message9, data) {
 }
 
 // src/commands/discover-greenfield.ts
-import { access as access10, mkdir as mkdir9, readFile as readFile19, rename as rename4, writeFile as writeFile12 } from "node:fs/promises";
+import { access as access10, mkdir as mkdir7, readFile as readFile19, rename as rename4, writeFile as writeFile11 } from "node:fs/promises";
 import { dirname as dirname7, resolve as resolve14 } from "node:path";
 async function runRecommend(options2) {
   const input2 = await readJson(resolve14(options2.root, options2.factsPath), "facts");
@@ -26049,9 +26127,9 @@ async function runAssemble(options2) {
     const proposal = validateProposal(assembled.proposal);
     const data = { blueprintPath, proposalPath, blueprintId: assembled.blueprintId, strength: assembled.strength };
     if (options2.dryRun === true) return success3("Architecture blueprint assembly dry run completed; no files were written.", data);
-    await writeAtomic2(resolve14(options2.root, blueprintPath), `${JSON.stringify(blueprint, null, 2)}
+    await writeAtomic3(resolve14(options2.root, blueprintPath), `${JSON.stringify(blueprint, null, 2)}
 `);
-    await writeAtomic2(resolve14(options2.root, proposalPath), `${JSON.stringify(proposal, null, 2)}
+    await writeAtomic3(resolve14(options2.root, proposalPath), `${JSON.stringify(proposal, null, 2)}
 `);
     return success3(`Architecture blueprint written to ${blueprintPath} and proposal written to ${proposalPath}.`, data);
   } catch (error62) {
@@ -26078,10 +26156,10 @@ async function exists7(path2) {
     return false;
   }
 }
-async function writeAtomic2(path2, contents) {
-  await mkdir9(dirname7(path2), { recursive: true });
+async function writeAtomic3(path2, contents) {
+  await mkdir7(dirname7(path2), { recursive: true });
   const temporary = `${path2}.shore-guard-tmp`;
-  await writeFile12(temporary, contents);
+  await writeFile11(temporary, contents);
   await rename4(temporary, path2);
 }
 function isApiError(error62) {
@@ -26506,7 +26584,6 @@ function message6(error62) {
 
 // src/commands/report-submit.ts
 import * as nodeFs2 from "node:fs/promises";
-import { randomUUID as randomUUID4 } from "node:crypto";
 import { basename as basename5, dirname as dirname8, join as join23, resolve as resolve16, sep as sep5 } from "node:path";
 var STAGES = ["init", "discovery", "guards", "check", "verify", "other"];
 var defaultFs = {
@@ -26542,16 +26619,38 @@ async function setConsent(options2) {
   const consent = options2.setConsent;
   if (consent !== "always" && consent !== "ask" && consent !== "never") return failure6(EXIT_CODES.config, "--set-consent must be always, ask, or never.");
   const fs20 = options2.fs ?? defaultFs;
-  const path2 = confined(options2.cwd, ".shore/guard.json");
+  const relative11 = ".shore/guard.json";
+  const path2 = confined(options2.cwd, relative11);
+  const confinement = await assertConfinedWrite(options2.cwd, path2, fs20);
+  if (confinement !== void 0) return failure6(EXIT_CODES.config, confinement);
+  const loaded = await loadState(options2.cwd, fs20);
+  if (loaded.status !== "ok" && loaded.status !== "not-found") return failure6(EXIT_CODES.config, loaded.remediation);
+  const state = loaded.status === "ok" && loaded.state.managedPaths.includes(relative11) ? loaded.state : void 0;
+  if (state !== void 0) {
+    const current2 = await fingerprintManagedFiles(options2.cwd, [relative11], fs20);
+    if (current2.status !== "ok") return failure6(EXIT_CODES.config, current2.reason);
+    const stored = { ...state.fingerprint, files: state.fingerprint.files.filter((file2) => file2.path === relative11) };
+    if (detectDrift(stored, current2.fingerprint).status === "drifted") {
+      return failure6(EXIT_CODES.userDecisionRequired, "Review or restore .shore/guard.json before changing report consent. To accept intentional edits, run shore-guard doctor --accept-config.");
+    }
+  }
   const current = await readOptionalJson(path2, fs20);
   if (!current.ok) return failure6(EXIT_CODES.config, current.message);
   if (!isRecord6(current.value)) return failure6(EXIT_CODES.config, "Configuration must be a JSON object.");
   const config2 = { ...current.value, schemaVersion: 1, feedbackReports: consent };
-  const confinement = await assertConfinedWrite(options2.cwd, path2, fs20);
-  if (confinement !== void 0) return failure6(EXIT_CODES.config, confinement);
-  const checked = await writeAtomic3(path2, `${JSON.stringify(config2, null, 2)}
-`, fs20);
-  return checked === void 0 ? success5("Feedback report consent updated.", { feedbackReports: consent }) : failure6(EXIT_CODES.config, checked);
+  try {
+    await writeManagedFile(
+      options2.cwd,
+      relative11,
+      `${JSON.stringify(config2, null, 2)}
+`,
+      state === void 0 ? void 0 : { ...state, updatedAt: now(options2).toISOString() },
+      fs20
+    );
+  } catch (error62) {
+    return failure6(EXIT_CODES.config, `Could not update feedback report consent: ${message7(error62)}`);
+  }
+  return success5("Feedback report consent updated.", { feedbackReports: consent });
 }
 async function submitOne(report, options2) {
   const fs20 = options2.fs ?? defaultFs;
@@ -26701,21 +26800,6 @@ function confined(root, path2) {
   if (target !== base && !target.startsWith(`${base}${sep5}`)) throw new Error(`Path escapes repository: ${path2}`);
   return target;
 }
-async function writeAtomic3(path2, data, fs20) {
-  const temporary = `${path2}.${randomUUID4()}.tmp`;
-  try {
-    await fs20.mkdir(dirname8(path2), { recursive: true });
-    await fs20.writeFile(temporary, data);
-    await fs20.rename(temporary, path2);
-    return void 0;
-  } catch (error62) {
-    try {
-      await fs20.unlink(temporary);
-    } catch {
-    }
-    return message7(error62);
-  }
-}
 async function readJson2(path2, fs20) {
   try {
     return { ok: true, value: JSON.parse((await fs20.readFile(path2)).toString("utf8")) };
@@ -26831,8 +26915,8 @@ import * as fs19 from "node:fs/promises";
 import { isAbsolute as isAbsolute6, join as join25, relative as relative9, resolve as resolve18, sep as sep7 } from "node:path";
 
 // src/agents/instructions.ts
-import { lstat as lstat4, readdir as readdir3, readFile as readFile22, rename as rename6, unlink as unlink5, writeFile as writeFile14 } from "node:fs/promises";
-import { randomUUID as randomUUID5 } from "node:crypto";
+import { lstat as lstat4, readdir as readdir3, readFile as readFile22, rename as rename6, unlink as unlink5, writeFile as writeFile13 } from "node:fs/promises";
+import { randomUUID as randomUUID4 } from "node:crypto";
 import { join as join24 } from "node:path";
 function selectInstructionsFile(entries, tracked) {
   const candidates = entries.filter(isAgentInstructionsFile).sort();
@@ -26870,7 +26954,7 @@ function updateInstructions(text3, manager, include) {
 async function writeInstructions(root, target, manager, include) {
   const path2 = join24(root, target.name);
   if (!target.exists) {
-    if (include) await writeFile14(path2, updateInstructions("", manager, true), { flag: "wx" });
+    if (include) await writeFile13(path2, updateInstructions("", manager, true), { flag: "wx" });
     return;
   }
   const stat2 = await lstat4(path2);
@@ -26878,8 +26962,8 @@ async function writeInstructions(root, target, manager, include) {
   const current = await readFile22(path2, "utf8");
   const next = updateInstructions(current, manager, include);
   if (current === next) return;
-  const temporary = `${path2}.shore-guard-${randomUUID5()}`;
-  await writeFile14(temporary, next, { flag: "wx", mode: stat2.mode });
+  const temporary = `${path2}.shore-guard-${randomUUID4()}`;
+  await writeFile13(temporary, next, { flag: "wx", mode: stat2.mode });
   try {
     if (await readFile22(path2, "utf8") !== current) throw new Error(`${target.name} changed while writing the Shore Guard block. Retry guards apply.`);
     await rename6(temporary, path2);
@@ -27245,7 +27329,7 @@ import * as nodeFs3 from "node:fs/promises";
 import { dirname as dirname9, join as join27, relative as relative10 } from "node:path";
 
 // src/commands/guards-install.ts
-import { readFile as readFile25, rm as rm4, writeFile as writeFile15 } from "node:fs/promises";
+import { readFile as readFile25, rm as rm4, writeFile as writeFile14 } from "node:fs/promises";
 import { join as join26 } from "node:path";
 var INSTALL_FILES = ["package.json", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"];
 async function readIfPresent(path2) {
@@ -27274,7 +27358,7 @@ async function runGuardInstalls(root, commands, processPort) {
       if (before === void 0) {
         if (after !== void 0) await rm4(path2);
       } else if (after === void 0 || !before.equals(after)) {
-        await writeFile15(path2, before);
+        await writeFile14(path2, before);
       }
     }));
     const restoreErrors = restoreResults.flatMap((restored, index) => restored.status === "rejected" ? [INSTALL_FILES[index]] : []);
@@ -27297,6 +27381,13 @@ var COMMIT_GATE = "shore-guard.commit";
 async function selectSource(options2, loaded) {
   const explicit = options2.blueprint !== void 0 || options2.source !== void 0 || options2.manifest !== void 0;
   if (loaded.status === "ok" && loaded.state.guards !== void 0) {
+    if (!explicit && options2.force === true) {
+      const { source, sourceId, sourceHash } = loaded.state.guards;
+      const reference = source ?? (sourceId.startsWith("manifest:") ? { kind: "manifest", path: sourceId.slice("manifest:".length) } : { kind: "blueprint", id: sourceId });
+      const resolved3 = await resolveRecordedSource(options2, reference);
+      if ("pack" in resolved3 && resolved3.sourceHash === sourceHash) return { source: resolved3 };
+      return { result: failure7(EXIT_CODES.userDecisionRequired, "The original architecture source is unavailable or changed. Pass the original --blueprint <id>, --source <path>, or --manifest <path> with --force.", [], []) };
+    }
     if (!explicit) {
       const accepted = parseIds(options2.accept, true);
       const declined = parseIds(options2.decline, false);
@@ -27324,12 +27415,21 @@ async function selectSource(options2, loaded) {
     if ("pack" in resolved2) return { source: resolved2 };
     return { result: failure7(resolved2.exitCode, resolved2.error, [], []) };
   }
-  const resolved = progress.source.kind === "blueprint" ? await resolveGuardsSource(options2.root, progress.source.id, void 0, void 0, options2.blueprints) : progress.source.kind === "manifest" ? await resolveGuardsSource(options2.root, void 0, void 0, progress.source.path, options2.blueprints) : await resolveGuardsSource(options2.root, void 0, progress.source.path, void 0, options2.blueprints);
+  const resolved = await resolveRecordedSource(options2, progress.source);
   if ("error" in resolved || resolved.sourceHash !== progress.sourceHash) {
     const detail = progress.source.kind === "blueprint" ? `Saved blueprint ${progress.source.id} is no longer available.` : `Saved ${progress.source.kind} ${progress.source.path} is missing or changed.`;
     return { result: failure7(EXIT_CODES.userDecisionRequired, `${detail} Pass the architecture source again.`, [], []) };
   }
   return { source: resolved };
+}
+function resolveRecordedSource(options2, source) {
+  return resolveGuardsSource(
+    options2.root,
+    source.kind === "blueprint" ? source.id : void 0,
+    source.kind === "source" ? source.path : void 0,
+    source.kind === "manifest" ? source.path : void 0,
+    options2.blueprints
+  );
 }
 async function reviseInstructions(options2, state, guards, decision2) {
   const fs20 = options2.fs ?? nodeFileSystem;
@@ -27355,16 +27455,12 @@ async function reviseInstructions(options2, state, guards, decision2) {
     const managedPaths = [.../* @__PURE__ */ new Set([...state.managedPaths.filter((path2) => path2 !== oldPath), ...instructions])];
     const changed = await recordInstructionsDecision(configPath, decision2, fs20);
     try {
-      const fingerprint = await fingerprintManagedFiles(options2.root, managedPaths, fs20);
-      if (fingerprint.status !== "ok") throw new Error(`${fingerprint.path}: ${fingerprint.reason}`);
-      const saved = await saveState(options2.root, {
+      await saveManagedState(options2.root, {
         ...state,
         managedPaths,
-        fingerprint: fingerprint.fingerprint,
         updatedAt: (options2.now ?? (() => /* @__PURE__ */ new Date()))().toISOString(),
         guards: { ...guards, files: [...guards.files.filter((path2) => path2 !== oldPath), ...instructions] }
-      }, fs20);
-      if (saved.status !== "ok") throw new Error(saved.reason);
+      }, [".shore/guard.json", ...instructions], fs20);
     } catch (error62) {
       if (changed) await writeTextAtomic(configPath, previous, fs20);
       throw error62;
@@ -27376,14 +27472,13 @@ async function reviseInstructions(options2, state, guards, decision2) {
 }
 async function alreadyAppliedResult(options2, files) {
   const notSetUp = await recordedNotSetUp(options2);
-  if (options2.force === true) return success6("Architecture guards already applied.", STEP_IDS.map((id) => ({ id, status: "skipped", detail: "already applied" })), [], notSetUp);
   const loaded = await loadState(options2.root, options2.fs ?? nodeFileSystem);
   if (loaded.status !== "ok") return failure7(EXIT_CODES.config, "Shore state could not be loaded.", [], []);
   const current = await fingerprintManagedFiles(options2.root, files, options2.fs ?? nodeFileSystem);
   if (current.status !== "ok") return failure7(EXIT_CODES.config, `${current.path}: ${current.reason}`, [], []);
   const storedFiles = loaded.state.fingerprint.files.filter((item) => files.includes(item.path));
   const drift = detectDrift({ sha256: "", files: storedFiles }, current.fingerprint);
-  return drift.status === "clean" ? success6("Architecture guards already applied.", STEP_IDS.map((id) => ({ id, status: "skipped", detail: "already applied" })), [], notSetUp) : failure7(EXIT_CODES.userDecisionRequired, `Applied guard files have drifted: ${drift.files.map((item) => item.path).join(", ")}. Review them or pass --force.`, [], [], notSetUp);
+  return drift.status === "clean" ? success6("Architecture guards already applied.", STEP_IDS.map((id) => ({ id, status: "skipped", detail: "already applied" })), [], notSetUp) : failure7(EXIT_CODES.userDecisionRequired, `Applied guard files have drifted: ${drift.files.map((item) => item.path).join(", ")}. Review them or reapply with --force and the original architecture source.`, [], [], notSetUp);
 }
 async function runGuardsApply(options2) {
   const steps = [];
@@ -27399,12 +27494,13 @@ async function runGuardsApply(options2) {
     return { ...planResult, command: "guards apply", data: { steps: completeFailedSteps(steps), unenforced: [], notSetUp: [] } };
   }
   if (plan.unsupported.length > 0) return failure7(EXIT_CODES.config, plan.unsupported.join(" "), steps, []);
-  if (plan.choiceRequired && options2.choice === void 0) {
+  const appliedChoice = options2.force === true && existingState.status === "ok" ? existingState.state.guards?.choice : void 0;
+  if (plan.choiceRequired && options2.choice === void 0 && appliedChoice === void 0) {
     steps.push({ id: "plan", status: "failed", detail: "choice required: shore or existing" });
     return failure7(EXIT_CODES.userDecisionRequired, "Choose --choice shore or --choice existing.", steps, []);
   }
   const savedChoice = existingState.status === "ok" && existingState.state.guardsProgress?.sourceHash === plan.sourceHash ? existingState.state.guardsProgress.choice : void 0;
-  const choice = options2.choice ?? savedChoice ?? "shore";
+  const choice = options2.choice ?? savedChoice ?? appliedChoice ?? "shore";
   const savedDecisions = existingState.status === "ok" && existingState.state.guardsProgress?.sourceHash === plan.sourceHash ? existingState.state.guardsProgress.decisions : void 0;
   const setup = resolveSetupDecisions(plan, options2.accept, options2.decline, savedDecisions);
   if ("error" in setup) return failure7(setup.exitCode, setup.error, steps, [], setup.notSetUp);
@@ -27705,14 +27801,11 @@ ${install}
 async function stateStep(options2, plan, choice, source, fs20, loaded, files, steps) {
   if (loaded.status !== "ok") throw new Error("Shore state must be initialized before applying guards.");
   const managedPaths = [.../* @__PURE__ */ new Set([...loaded.state.managedPaths, ...files])];
-  const fingerprint = await fingerprintManagedFiles(options2.root, managedPaths, fs20);
-  if (fingerprint.status !== "ok") throw new Error(`${fingerprint.path}: ${fingerprint.reason}`);
   const now2 = (options2.now ?? (() => /* @__PURE__ */ new Date()))().toISOString();
   const priorState = withoutProgress(loaded.state);
   const sources = stateSources(source.sources);
-  const state = { ...priorState, updatedAt: now2, managedPaths, fingerprint: fingerprint.fingerprint, guards: { sourceHash: plan.sourceHash, sourceId: plan.sourceId, choice, appliedAt: now2, files: [...new Set(files)], ...sources === void 0 ? {} : { sources } } };
-  const saved = await saveState(options2.root, state, fs20);
-  if (saved.status === "error") throw new Error(saved.reason);
+  const state = { ...priorState, updatedAt: now2, managedPaths, guards: { sourceHash: plan.sourceHash, sourceId: plan.sourceId, source: source.reference, choice, appliedAt: now2, files: [.../* @__PURE__ */ new Set([...priorState.guards?.files ?? [], ...files])], ...sources === void 0 ? {} : { sources } } };
+  await saveManagedState(options2.root, state, files, fs20);
   const cleanup = await cleanupDiscoveryFiles(options2.root, source.reference);
   steps.push({ id: "state", status: "done", detail: `recorded ${String(files.length)} managed files; ${cleanup}` });
 }
@@ -27742,7 +27835,7 @@ async function checkRerun(options2, plan, loaded) {
   const drift = detectDrift({ sha256: "", files: storedFiles }, current.fingerprint);
   const notSetUp = await recordedNotSetUp(options2);
   if (drift.status === "clean") return success6("Architecture guards already applied.", STEP_IDS.map((id) => ({ id, status: "skipped", detail: "already applied" })), [], notSetUp);
-  return failure7(EXIT_CODES.userDecisionRequired, `Applied guard files have drifted: ${drift.files.map((item) => item.path).join(", ")}. Review them or pass --force.`, [], [], notSetUp);
+  return failure7(EXIT_CODES.userDecisionRequired, `Applied guard files have drifted: ${drift.files.map((item) => item.path).join(", ")}. Review them or reapply with --force and the original architecture source.`, [], [], notSetUp);
 }
 async function prepareProgress(options2, plan, choice, loaded, fs20) {
   if (options2.force === true || loaded.status !== "ok" || loaded.state.guardsProgress === void 0) return { applicable: false, planSuffix: "" };
@@ -27953,8 +28046,8 @@ function usage(message9) {
 import { join as join29 } from "node:path";
 
 // src/agents/codex-hook.ts
-import { randomUUID as randomUUID6 } from "node:crypto";
-import { lstat as lstat5, mkdir as mkdir11, readFile as readFile27, rename as rename7, unlink as unlink6, writeFile as writeFile16 } from "node:fs/promises";
+import { randomUUID as randomUUID5 } from "node:crypto";
+import { lstat as lstat5, mkdir as mkdir9, readFile as readFile27, rename as rename7, unlink as unlink6, writeFile as writeFile15 } from "node:fs/promises";
 import { join as join28, resolve as resolve19 } from "node:path";
 var MATCHER = "^apply_patch$";
 var ADAPTER = "shore-guard-codex-edit.cjs";
@@ -28000,8 +28093,8 @@ function withoutShoreHooks(entries, home) {
   });
 }
 async function atomicWrite(path2, text3) {
-  const temporary = `${path2}.${randomUUID6()}.tmp`;
-  await writeFile16(temporary, text3, { flag: "wx", mode: 384 });
+  const temporary = `${path2}.${randomUUID5()}.tmp`;
+  await writeFile15(temporary, text3, { flag: "wx", mode: 384 });
   try {
     await rename7(temporary, path2);
   } catch (error62) {
@@ -28017,7 +28110,7 @@ async function changeCodexHook(home, source) {
   if (source !== void 0) {
     const adapter = await readFile27(source, "utf8");
     const previous = await readOptionalFile(adapterPath);
-    await mkdir11(home, { recursive: true });
+    await mkdir9(home, { recursive: true });
     if (previous !== adapter) await atomicWrite(adapterPath, adapter);
     entries.push({ matcher: MATCHER, hooks: [{ type: "command", command: commandFor(home), timeout: 60 }] });
   } else if (JSON.stringify(entries) === JSON.stringify(current.entries)) {
@@ -28256,8 +28349,10 @@ var COMMAND_HELP = {
   doctor: {
     command: "doctor",
     purpose: COMMANDS.doctor,
-    usage: "shore-guard doctor",
-    flags: [],
+    usage: "shore-guard doctor [--accept-config]",
+    flags: [
+      { flag: "--accept-config", description: "Record the fingerprint of a reviewed, valid .shore/guard.json." }
+    ],
     details: ["Reports which Git remote and comparison base were selected and why."],
     exitCodes: [PASS, CONFIG, AUTH, REMOTE, DECISION, UNSAFE],
     example: "shore-guard doctor"
@@ -28304,15 +28399,15 @@ For existing repositories: ${EXACT_SCAN}`,
       { flag: "--manifest <path>", description: "Set up guards for every codebase from a decisions manifest written by discover." },
       { flag: "--choice <shore|existing>", description: "Choose Shore overlays or compatible existing tooling." },
       { flag: "--dry-run", description: "Show apply steps without changing files." },
-      { flag: "--force", description: "Reapply after managed guard files drift." },
+      { flag: "--force", description: "Reapply guards from the original source. Supply --blueprint, --source, or --manifest if the saved source is unavailable." },
       { flag: "--accept <all|id,id>", description: "Accept all undecided setup items or named items, including agent-instructions." },
       { flag: "--decline <id,id>", description: "Decline named setup items. For an existing setup, decline agent-instructions to remove the Shore Guard block." },
-      { flag: "--staged", description: "Enforce rules against staged files for a commit hook." },
-      { flag: "--all", description: "Enforce rules against all tracked files for CI." },
+      { flag: "--staged", description: "Validate staged changes before committing, including guard setup." },
+      { flag: "--all", description: "Validate the committed checkout for CI." },
       { flag: "--baseline-ref <sha>", description: "With --all, reject baseline growth since the given commit." }
     ],
     exitCodes: [PASS, FINDINGS, CONFIG, REMOTE, DECISION],
-    example: 'Hook: shore-guard guards enforce --staged\n  CI: shore-guard guards enforce --all --baseline-ref "$BASE_SHA"'
+    example: 'Before the setup commit: git add -A && shore-guard guards enforce --staged\n  CI: shore-guard guards enforce --all --baseline-ref "$BASE_SHA"'
   },
   report: {
     command: "report",
@@ -28639,6 +28734,7 @@ async function route(argv, cwd, dependencies = {}) {
     return { json: json2, result: await runInit(cwd, { connection, explicitRepo: repo !== void 0, plan: argv.includes("--plan"), planDependencies: { cliVersion: CLI_BUILD.version, auth, connection, explicitRepo: repo !== void 0 } }) };
   }
   if (command === "doctor") {
+    if (argv.includes("--accept-config")) return { json: json2, result: await acceptDoctorConfig(cwd) };
     const direct2 = apiKeyFlag ?? env.SHORE_API_KEY;
     const selection2 = direct2 === void 0 ? dependencies.storeSelection ?? await selectCredentialStore() : dependencies.storeSelection ?? { store: NOOP_STORE, kind: "file-fallback" };
     const resolved2 = await resolveApiKey({ explicitKey: apiKeyFlag, env, store: selection2.store });
@@ -28695,7 +28791,7 @@ function stripOptions(argv) {
       continue;
     }
     if (["--repo=", "--api-key=", "--agents=", "--file=", "--choice=", "--blueprint=", "--source=", "--manifest=", "--commit=", "--codebase=", "--out=", "--facts=", "--interview=", "--slug=", "--name=", "--stage=", "--set-consent=", "--accept=", "--decline=", "--baseline-ref="].some((prefix) => value.startsWith(prefix))) continue;
-    if (["--skip-agents", "--dry-run", "--force", "--greenfield", "--replace", "--pending", "--staged", "--all"].includes(value)) continue;
+    if (["--skip-agents", "--accept-config", "--dry-run", "--force", "--greenfield", "--replace", "--pending", "--staged", "--all"].includes(value)) continue;
     result3.push(value);
   }
   return result3;

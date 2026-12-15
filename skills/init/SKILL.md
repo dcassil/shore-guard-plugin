@@ -78,7 +78,7 @@ After the configuration commit and the push required for brownfield discovery, f
 
 On proceed, follow the guards skill with `--manifest .shore/architecture-manifest.json` for a monorepo, or the selected `--blueprint <id>` or `--source <proposalPath>` for a single codebase. It presents one approval list of required and optional repository tooling, then asks yes to all, no, or choose each item one at a time. Include the optional agent-instructions item. After setup, show `git status --porcelain`, the generated rule files and baselines, and the exact filename reported for the managed instructions. Ask before committing, then commit them with `chore: add Shore Guard rules and guards`. For option (a), push the same branch so its pull request is updated. For option (b), recap what was written and ask for approval to push, or ask the user to push. Verify after the final commit is pushed.
 
-Tell the user: From here, the rules belong to this repository. Your agent may add, change, or remove them as the architecture evolves, and Shore Guard will not change them again.
+Tell the user: From here, the rules belong to this repository. Your agent may add, change, or remove them as the architecture evolves. Explicitly reapplying guards can regenerate these files from the original source.
 
 Manual:
 `shore-guard discover --json`
