@@ -1,6 +1,10 @@
 #!/bin/sh
 # Claude Code PostToolUse hook, placed at .claude/plugins/shore-guard/hooks/edit-hook.sh.
 input=$(cat)
+if [ -f .claude/settings.json ] && grep -q 'SHORE_GUARD_MANAGED_HOOK=project-edit' .claude/settings.json; then
+  exit 0
+fi
+export SHORE_GUARD_CALLER=claude-code
 if [ -f .shore/guard.json ] && grep -Eq '"on-save"[[:space:]]*:[[:space:]]*"declined"' .shore/guard.json; then
   exit 0
 fi

@@ -38,6 +38,7 @@ function runEditHook(event, { timeout = 45_000, run = spawnSync } = {}) {
   if (!existsSync(executable)) return feedback('Shore Guard edit feedback needs the repository dependencies. Install them and run the lint:guard script.');
   const result = run(executable, ['guards', 'edit'], {
     cwd: root,
+    env: { ...process.env, SHORE_GUARD_CALLER: 'codex' },
     input: JSON.stringify({ paths: files }),
     encoding: 'utf8',
     timeout,

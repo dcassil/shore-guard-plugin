@@ -88,11 +88,11 @@ If no CI was found and `ci` was accepted, apply creates `.github/workflows/shore
 
 Hooks can be skipped by a developer; CI is the check that cannot be skipped locally. If `ci` was declined, do not create or edit a workflow and report CI under **Not set up**.
 
-## 5. Set up on-save checking for this stack
+## 5. Report on-save checking for this stack
 
 Boundary rules run in the pre-commit hook through `npx --no-install shore-guard guards enforce --staged` and in CI through `shore-guard guards enforce --all`; `shore-guard verify` includes the same all-files check. `shore-guard check` is the Shore health check. Local enforcement runs without a login or remote service. A staged check requires working-tree source and resolver inputs to match the index and explains which inputs must be staged or set aside. The commit hook, all-files check, and verify honor `commitChecks.typecheck` in `.shore/guard.json`. Follow the doctor skill to accept intentional config changes.
 
-If `on-save` was accepted, use `shore-guard guards edit <path>` as the editor’s save command. It runs the same uncached resolved ESLint rules as the hook and CI. The Claude Code edit hook uses that command automatically. Completion verification records the installed edit gate as skipped because it runs at edit time. If `on-save` was declined, report that decision under **Not set up**.
+If `on-save` was accepted, apply installs the Claude Code project hook, installs the Codex hook when Codex is present (review and trust it with `/hooks` in Codex), and merges VS Code settings. Report the status for each caller, including any manual setup instructions. They run `shore-guard guards edit` with the same uncached resolved ESLint rules as the hook and CI. `shore-guard doctor` shows whether the edit gate has ever fired and proves the installed Claude Code hook blocks a planted violation when quality caps and project dependencies are available. Completion verification records the installed edit gate as skipped because it runs at edit time. If `on-save` was declined, report that decision under **Not set up**.
 
 Prove the setup with a temporary forbidden import written once as a relative import and once through an alias when aliases exist. Confirm both spellings report the same rule, then remove the temporary change. Resolve setup diagnostics and unknown imports before generating the baseline. In a monorepo, type checking uses the root `tsconfig.json`.
 
