@@ -1,7 +1,7 @@
 # Shore Guard
 
 Shore Guard provides a standalone repository-health CLI and a Claude Code plugin.
-This artifact was built from monorepo commit `1f01c111871d913c2a7fbfc652a33d75d81f92aa` (version `0.11.0`).
+This artifact was built from monorepo commit `e71c3b6ed54070851a949172e4e41171104c25ce` (version `0.12.0`).
 
 ## Getting started
 
@@ -22,13 +22,13 @@ claude plugin marketplace add dcassil/shore-guard-plugin
 claude plugin install shore-guard@shore-guard
 ```
 
-For Codex on macOS or Linux, run `npx shore-guard setup --agents codex`,
-then review and trust the Shore Guard hook with `/hooks`. In the repository,
+For Codex on macOS or Linux, run `npx shore-guard setup --agents codex`.
+Review and trust the Shore Guard edit and turn-end hooks with /hooks in Codex. In the repository,
 run `shore-guard init --plan` and `shore-guard init`. For an existing project,
 run `shore-guard discover --json` to choose a blueprint or proposal. Preview
 with `shore-guard guards plan --blueprint <id>` or `--source <file>`, then use
 the same source with `shore-guard guards apply` and accept `agent-instructions`.
-Before finishing work, commit, push, then run `shore-guard verify`.
+Commit normally and never bypass the commit hook. Before finishing, commit, push, then run `npx --no-install shore-guard verify` in the foreground and wait for it to finish.
 
 If the repository uses a casing variant of `AGENTS.md`, setup preserves that
 name. On case-sensitive systems, configure `project_doc_fallback_filenames`
@@ -38,16 +38,18 @@ in Codex to include the exact filename. In an existing guard setup, run
 
 | Agent | Edit feedback | Commit gate | Check and verify |
 | --- | --- | --- | --- |
-| Claude Code | Automatic on Edit, Write and MultiEdit with the plugin | Automatic with the active Git hook | Instruction-driven through the completion skill and slash commands |
-| Codex | Automatic on apply_patch with the trusted native hook. Shell edits use the repository instructions | Automatic with the active Git hook | Instruction-driven through AGENTS.md and CLI help |
+| Claude Code | After Edit, Write and MultiEdit, and at turn end with on-save enabled | Automatic with the active Git hook | Instruction-driven through the completion skill and slash commands |
+| Codex | After apply_patch and at turn end with trusted hooks and on-save enabled | Automatic with the active Git hook | Instruction-driven through AGENTS.md and CLI help |
 | Any other agent | Instruction-driven through lint:guard when it reads the guidance. Otherwise run the script manually | Automatic with the active Git hook | Instruction-driven when it reads the guidance. Otherwise run the CLI manually |
 
-Claude Code's tools, hook payload and plugin root support its bundled hook,
-skills and slash commands. Codex uses its own patch payload and the repository
-guide. The native hook advises after patches and executes the repository's pinned
-CLI and lint configuration in Shore Guard repositories. Use it with trusted code.
-To change just that hook, run `shore-guard agents install codex` or
-`shore-guard agents uninstall codex`. It uses `$CODEX_HOME` or `~/.codex`.
+Claude Code supports the bundled hooks, skills and slash commands. The native
+Codex hooks use the repository's pinned CLI and lint configuration. Turn-end
+lint checks persisted changes, including shell edits. If turn-end lint is
+unavailable or its hook is untrusted, run the repository's `lint:guard` script
+for the changed files. To change the Codex hooks, run `shore-guard agents install codex`
+or `shore-guard agents uninstall codex`. It uses `$CODEX_HOME` or `~/.codex`.
+After upgrading an existing setup that accepted on-save, re-run `shore-guard guards apply`
+to install the new hooks.
 
 Inside Claude Code, the `shore-guard` command is then available in the agent's shell
 with no further steps because the plugin's `bin/` directory is on PATH:
@@ -97,10 +99,13 @@ rule findings, and exit 2 reports configuration or internal errors.
 a clean working tree and Shore authentication from `shore-guard login` or
 `SHORE_API_KEY`. It resolves the exact base and HEAD commits, checks Shore's remote
 health comparison, runs configured gates including the same all-files rule enforcement,
-and writes a receipt containing `data.headSha`.
+and writes the full receipt to disk.
+
+Run `shore-guard verify --json` once in the foreground and wait for the final result.
+`verify --json` prints a summary with the candidate SHA and the path and SHA-256 of the full receipt. Use `verify --json --full-receipt` for the schema-v1 receipt on stdout.
 
 The bundled completion-contract skill permits an agent to claim completion only when
-verify exits 0 and the receipt's `data.headSha` exactly matches current HEAD. Exit 1
+verify exits 0 and `data.headSha` exactly matches current HEAD. Exit 1
 means findings; 2 means configuration or internal error; 3 authentication error; 4
 remote unavailable; 5 quota exceeded; and 7 unsafe git state. None of the nonzero
 outcomes permits completion.

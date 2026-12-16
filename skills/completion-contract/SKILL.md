@@ -14,6 +14,8 @@ latest verification for current HEAD governs; stale receipts and earlier runs do
 The JSON output is a `CommandResult` envelope with `command`, `outcome`, `exitCode`,
 `message`, and optional `data`. Never infer success from prose or a receipt alone.
 
+`verify --json` prints a summary with the candidate SHA and the path and SHA-256 of the full receipt. Use `verify --json --full-receipt` for the schema-v1 receipt on stdout.
+
 <!-- shore-guard-decision-table:start -->
 ```json
 [
@@ -33,7 +35,7 @@ The JSON output is a `CommandResult` envelope with `command`, `outcome`, `exitCo
 
 On the published protected tip, `check` can exit 0 with `outcome: "error"` and `data.verdict: "not-compared"`. Completion requires the passing `verify` receipt described above.
 
-When waiting for a scan, read progress from stderr and parse the final envelope from stdout. For scan failure or timeout, relay the scan run ID and the command’s remediation.
+Run the command once in the foreground and wait for its final JSON on stdout. Scan progress goes to stderr. Each scan can take up to five minutes by default. For a failed or timed-out scan, relay the scan run ID and the command’s remediation.
 
 An exit outside 0-7 is an internal error: escalate and do not complete. On channels
 without slash commands, invoke this skill's CLI flow directly.

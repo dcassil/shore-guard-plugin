@@ -6,7 +6,8 @@ Commit and push the branch to GitHub before running this command. Ask before pus
 
 Work on a branch other than the protected branch.
 
-Run `shore-guard check --json`. Read the CommandResult envelope and apply the `completion-contract` skill (`shore-guard:completion-contract`) exit-code table. If required data is not exposed, extend the CLI rather than bypassing it.
+Run `shore-guard check --json` once in the foreground and wait for the final JSON. Apply the exit-code table in `shore-guard:completion-contract`.
+If required data is not exposed, extend the CLI rather than bypassing it.
 If `shore-guard` is not on PATH, run `node "${CLAUDE_PLUGIN_ROOT}/bin/shore-guard"` with the same arguments, or install it with `npm install -g github:dcassil/shore-guard-plugin`.
 
 When a failure cannot be remediated after applying the completion contract, follow the report skill (`shore-guard:report`) with stage `check` and outcome `failed`.

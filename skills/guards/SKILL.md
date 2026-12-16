@@ -92,7 +92,11 @@ Hooks can be skipped by a developer; CI is the check that cannot be skipped loca
 
 Boundary rules run in the pre-commit hook through `npx --no-install shore-guard guards enforce --staged` and in CI through `shore-guard guards enforce --all`; `shore-guard verify` includes the same all-files check. `shore-guard check` is the Shore health check. Local enforcement runs without a login or remote service. A staged check requires working-tree source and resolver inputs to match the index and explains which inputs must be staged or set aside. The commit hook, all-files check, and verify honor `commitChecks.typecheck` in `.shore/guard.json`. Follow the doctor skill to accept intentional config changes.
 
-If `on-save` was accepted, apply installs the Claude Code project hook, installs the Codex hook when Codex is present (review and trust it with `/hooks` in Codex), and merges VS Code settings. Report the status for each caller, including any manual setup instructions. They run `shore-guard guards edit` with the same uncached resolved ESLint rules as the hook and CI. `shore-guard doctor` shows whether the edit gate has ever fired and proves the installed Claude Code hook blocks a planted violation when quality caps and project dependencies are available. Completion verification records the installed edit gate as skipped because it runs at edit time. If `on-save` was declined, report that decision under **Not set up**.
+A gate can display a matching direction warning and forbid error as one error entry for the import. Use the hint and both rule IDs on that entry when addressing it. Human and JSON messages show up to 20 finding rows. Use the suggested `--show-all` command for individual diagnostics from the failing check.
+
+If `on-save` was accepted, apply installs the Claude Code project edit and turn-end hooks, installs the Codex edit and turn-end hooks when Codex is present, and merges VS Code settings. Review and trust the Shore Guard edit and turn-end hooks with /hooks in Codex. Report the status for each caller, including any manual setup instructions. The agent hooks run the uncached edit gate. The turn-end hook also checks files changed through the shell. VS Code runs its ESLint extension with the Shore overlay on save. `shore-guard doctor` reports edit gate runs and checks the Claude Code edit adapter against a planted violation when quality caps and project dependencies are available. Completion verification records the installed edit gate as skipped because it runs in the agent session. If `on-save` was declined, report that decision under **Not set up**.
+
+If you reduced a capped file, run `shore-guard guards tighten` before staging the final change. The default checks touched capped files. Use `shore-guard guards tighten --all` for whole-repository maintenance.
 
 Prove the setup with a temporary forbidden import written once as a relative import and once through an alias when aliases exist. Confirm both spellings report the same rule, then remove the temporary change. Resolve setup diagnostics and unknown imports before generating the baseline. In a monorepo, type checking uses the root `tsconfig.json`.
 
@@ -100,13 +104,14 @@ Prove the setup with a temporary forbidden import written once as a relative imp
 
 When `agent-instructions` is accepted, Shore Guard appends its managed section to
 the existing root `AGENTS.md` or casing variant. Relay its exact filename and any
-`project_doc_fallback_filenames` notice from apply. The section asks agents to lint
-their edits, use the active Git hook, and commit, push, then run `shore-guard verify`.
+`project_doc_fallback_filenames` notice from apply. The section asks agents to fix
+lint findings, use the active Git hook, and commit, push, then run `shore-guard verify`
+in the foreground and wait for it to finish.
 
 Work on a branch other than the protected branch.
-Codex can also use its native patch hook installed by `shore-guard agents install codex`
-and reviewed via `/hooks`. Shell edits use the repository guidance. The Claude Code
-plugin still supplies its own edit hook, skills and slash commands.
+Codex can also install the native hooks with `shore-guard agents install codex`.
+Run the repository's `lint:guard` script for modified files if turn-end lint is unavailable
+or untrusted. The Claude Code plugin also supplies hooks, skills and slash commands.
 
 ## 7. Finish
 
@@ -116,6 +121,6 @@ When `commit-hook` was accepted, prove the hook with a real commit attempt on a 
 
 `shore-guard check` and `shore-guard verify` refuse to run with uncommitted changes and need the commit on a branch Shore has scanned, so run `shore-guard check` only after the generated files are committed and pushed; exit 7 before that is expected and is not a failed setup.
 
-Explain that saves run the single-file check when accepted, boundary rules run in the commit hook and CI, `shore-guard verify` includes the all-files check, `shore-guard check` checks Shore health, and the baseline only shrinks. Explain that setup choices live in `.shore/guard.json` under `setupDecisions`, and commit-only typechecking is controlled by `commitChecks.typecheck`. Tell the user to review the pull request or recap current-branch changes. State plainly: From here, the rules belong to this repository. Your agent may add, change, or remove them as the architecture evolves. Explicitly reapplying guards can regenerate these files from the original source.
+Explain that accepting on-save sets up edit and turn-end checks in supported agents, boundary rules run in the commit hook and CI, `shore-guard verify` includes the all-files check, `shore-guard check` checks Shore health, and the baseline only shrinks. Explain that setup choices live in `.shore/guard.json` under `setupDecisions`, and commit-only typechecking is controlled by `commitChecks.typecheck`. Tell the user to review the pull request or recap current-branch changes. State plainly: From here, the rules belong to this repository. Your agent may add, change, or remove them as the architecture evolves. Explicitly reapplying guards can regenerate these files from the original source.
 
 Then follow the report skill (`shore-guard:report`) with stage guards.

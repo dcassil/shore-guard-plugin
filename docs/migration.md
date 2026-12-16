@@ -23,7 +23,8 @@ after confirming the new configuration.
 
 The new `check` and `verify` flows trigger remote health evaluation, poll it to a final
 state, compare the candidate with its base, and return a gate-specific exit code.
-`verify --json` additionally writes and returns the completion receipt. There is no
+`verify --json` additionally writes the full receipt and returns a summary. Use
+`verify --json --full-receipt` for the schema-v1 receipt on stdout. There is no
 separate v0 command surface; automation should use these commands.
 
 

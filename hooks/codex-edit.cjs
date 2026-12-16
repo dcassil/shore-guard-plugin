@@ -1,6 +1,10 @@
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { existsSync, readFileSync } = require('node:fs');
 const { dirname, isAbsolute, join, relative, resolve, sep } = require('node:path');
+
+const HOOK_BUDGET_MS = 45_000;
+const MAX_SNAPSHOT_OUTPUT = 1024 * 1024;
+const INCOMPLETE = 'Shore Guard could not check all edits this turn. Run the lint:guard script for the changed files before finishing.';
 
 function patchedFiles(patch, cwd, root) {
   const files = new Set();
@@ -23,7 +27,7 @@ function guardRoot(cwd) {
   }
 }
 
-function runEditHook(event, { timeout = 45_000, run = spawnSync } = {}) {
+function runEditHook(event, { timeout = HOOK_BUDGET_MS, run = spawnSync } = {}) {
   if (event?.tool_name !== 'apply_patch' || typeof event.cwd !== 'string' || !isAbsolute(event.cwd)) return;
   const patch = event.tool_input?.command;
   if (typeof patch !== 'string') return;
@@ -56,9 +60,95 @@ function feedback(additionalContext) {
   return { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext } };
 }
 
-module.exports = { patchedFiles, runEditHook };
+function snapshotEnabled(root) {
+  const config = JSON.parse(readFileSync(join(root, '.shore', 'guard.json'), 'utf8'));
+  return config?.setupDecisions?.['on-save'] === 'accepted' && config?.lint?.tool !== 'custom'
+    && existsSync(join(root, 'eslint.config.shore.mjs'));
+}
 
-if (require.main === module) {
-  const output = runEditHook(JSON.parse(readFileSync(0, 'utf8')));
+function killSnapshot(child) {
+  if (child.pid === undefined) return;
+  // The CLI can leave a linter or package-manager child holding stdout open.
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    child.kill('SIGKILL');
+  }
+}
+
+function spawnSnapshot(executable, root, input, timeout) {
+  return new Promise((resolveOutput) => {
+    const child = spawn(executable, ['guards', 'edit', '--hook-snapshot'], {
+      cwd: root,
+      env: { ...process.env, SHORE_GUARD_CALLER: 'codex' },
+      detached: true,
+      stdio: ['pipe', 'pipe', 'ignore'],
+    });
+    const chunks = [];
+    let size = 0;
+    const abort = () => {
+      clearTimeout(timer);
+      killSnapshot(child);
+      child.stdin.destroy();
+      child.stdout.destroy();
+      resolveOutput(undefined);
+    };
+    const timer = setTimeout(abort, timeout);
+    child.once('error', abort);
+    child.stdin.on('error', abort);
+    child.stdout.on('error', abort);
+    child.stdout.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_SNAPSHOT_OUTPUT) abort();
+      else chunks.push(chunk);
+    });
+    child.once('close', (code) => {
+      clearTimeout(timer);
+      resolveOutput(code === 0 ? Buffer.concat(chunks).toString('utf8') : undefined);
+    });
+    child.stdin.end(input);
+  });
+}
+
+function snapshotFallback(event) {
+  if (event.hook_event_name !== 'Stop') return;
+  return JSON.stringify(event.stop_hook_active === true ? { systemMessage: INCOMPLETE } : { decision: 'block', reason: INCOMPLETE });
+}
+
+function snapshotResult(event, stdout) {
+  if (stdout === undefined) return snapshotFallback(event);
+  if (stdout === '') return;
+  const output = JSON.parse(stdout);
+  if (!output || typeof output !== 'object' || Array.isArray(output)) return snapshotFallback(event);
+  if (event.hook_event_name === 'Stop' && event.stop_hook_active === true && output.decision === 'block') return snapshotFallback(event);
+  return stdout;
+}
+
+async function runSnapshotHook(event, input, timeout = HOOK_BUDGET_MS) {
+  const cwd = typeof event.cwd === 'string' && isAbsolute(event.cwd) ? event.cwd : process.cwd();
+  const root = guardRoot(cwd);
+  if (!root) return;
+  try {
+    if (!snapshotEnabled(root)) return;
+    const executable = join(root, 'node_modules', '.bin', 'shore-guard');
+    return snapshotResult(event, await spawnSnapshot(executable, root, input, timeout));
+  } catch {
+    return snapshotFallback(event);
+  }
+}
+
+module.exports = { patchedFiles, runEditHook, runSnapshotHook };
+
+async function main() {
+  const input = readFileSync(0, 'utf8');
+  const event = JSON.parse(input);
+  if (event?.hook_event_name === 'SessionStart' || event?.hook_event_name === 'Stop') {
+    const stdout = await runSnapshotHook(event, input);
+    if (stdout) process.stdout.write(stdout);
+    return;
+  }
+  const output = runEditHook(event);
   if (output) process.stdout.write(JSON.stringify(output) + '\n');
 }
+
+if (require.main === module) void main();

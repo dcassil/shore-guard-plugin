@@ -10,6 +10,29 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "SHORE_GUARD_MANAGED_HOOK=session-start sh \"${CLAUDE_PLUGIN_ROOT}/hooks/turn-hook.sh\" plugin",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "SHORE_GUARD_MANAGED_HOOK=turn sh \"${CLAUDE_PLUGIN_ROOT}/hooks/turn-hook.sh\" plugin",
+            "timeout": 60
+          }
+        ]
+      }
     ]
   }
 }
