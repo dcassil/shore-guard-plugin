@@ -6,7 +6,7 @@ var __export = (target, all) => {
 };
 
 // <define:__SHORE_GUARD_BUILD__>
-var define_SHORE_GUARD_BUILD_default = { sha: "e71c3b6ed54070851a949172e4e41171104c25ce", version: "0.12.0" };
+var define_SHORE_GUARD_BUILD_default = { sha: "60955352c3c1118cb3a72448f6648ab393e7b095", version: "0.12.1" };
 
 // ../core/src/config.ts
 import { readFile } from "node:fs/promises";
@@ -3774,16 +3774,16 @@ var $ZodUnion = /* @__PURE__ */ $constructor("$ZodUnion", (inst, def) => {
   };
 });
 function handleExclusiveUnionResults(results, final, inst, ctx) {
-  const matches = [];
+  const matches2 = [];
   for (let i = 0; i < results.length; i++) {
     if (results[i].issues.length === 0)
-      matches.push(i);
+      matches2.push(i);
   }
-  if (matches.length === 1) {
-    final.value = results[matches[0]].value;
+  if (matches2.length === 1) {
+    final.value = results[matches2[0]].value;
     return final;
   }
-  if (matches.length === 0) {
+  if (matches2.length === 0) {
     final.issues.push({
       code: "invalid_union",
       input: final.value,
@@ -3797,7 +3797,7 @@ function handleExclusiveUnionResults(results, final, inst, ctx) {
       inst,
       errors: [],
       inclusive: false,
-      matches
+      matches: matches2
     });
   }
   return final;
@@ -16616,8 +16616,8 @@ function rewriteKeyNames(ctx) {
       bySchema.set(entry2.schema, entry2);
   }
   const rewrites = /* @__PURE__ */ new Map();
-  for (const record7 of pendingRecords.get(ctx) ?? []) {
-    const seen = ctx.seen.get(record7);
+  for (const record8 of pendingRecords.get(ctx) ?? []) {
+    const seen = ctx.seen.get(record8);
     const names = (seen?.def ?? seen?.schema)?.propertyNames;
     if (!names || names === true || rewrites.has(names))
       continue;
@@ -18996,20 +18996,20 @@ function checkArrayGuards(arraySchema, guards) {
     if (guards.containsSchema) {
       const minContains = guards.minContains ?? 1;
       const ceiling = guards.maxContains !== void 0 ? guards.maxContains + 1 : Number.POSITIVE_INFINITY;
-      let matches = 0;
+      let matches2 = 0;
       for (const item of items) {
-        if (guards.containsSchema.safeParse(item).success && ++matches >= ceiling)
+        if (guards.containsSchema.safeParse(item).success && ++matches2 >= ceiling)
           break;
       }
-      if (matches < minContains) {
+      if (matches2 < minContains) {
         payload.issues.push({
           code: "custom",
-          message: `Array must contain at least ${minContains} matching ${plural(minContains)}; found ${matches}`,
+          message: `Array must contain at least ${minContains} matching ${plural(minContains)}; found ${matches2}`,
           input: items,
           continue: true
         });
       }
-      if (guards.maxContains !== void 0 && matches > guards.maxContains) {
+      if (guards.maxContains !== void 0 && matches2 > guards.maxContains) {
         payload.issues.push({
           code: "custom",
           message: `Array must contain at most ${guards.maxContains} matching ${plural(guards.maxContains)}`,
@@ -19784,12 +19784,12 @@ async function resolveBaseSha(options2) {
   const ref = `refs/heads/${options2.protectedBranch}`;
   const result3 = await (options2.git ?? runGit)(options2.cwd, ["ls-remote", "--", options2.remote, ref]);
   if (result3.code !== 0) throw new GitResolutionError("remote-unreachable", `Could not query remote ${options2.remote}: ${result3.stderr.trim() || "git ls-remote failed"}`, "Check network access, credentials, and the configured remote.");
-  const matches = result3.stdout.split(/\r?\n/u).flatMap((line) => {
+  const matches2 = result3.stdout.split(/\r?\n/u).flatMap((line) => {
     const fields = line.split("	");
     const sha2 = fields[0];
     return fields.length === 2 && fields[1] === ref && sha2 !== void 0 && isSha(sha2) ? [sha2] : [];
   });
-  const sha = matches[0];
+  const sha = matches2[0];
   if (sha === void 0) throw new GitResolutionError("no-such-branch", `Remote ${options2.remote} has no branch named ${options2.protectedBranch}.`, "Check protectedBranch, protectedBranches, and the configured remote in .shore/guard.json.");
   return sha;
 }
@@ -20539,23 +20539,8 @@ function redact(value, secrets = []) {
   return output2;
 }
 
-// ../core/src/state/drift.ts
-function detectDrift(stored, current) {
-  const before = new Map(stored.files.map((file2) => [file2.path, file2.sha256]));
-  const after = new Map(current.files.map((file2) => [file2.path, file2.sha256]));
-  const files = [];
-  for (const path2 of [.../* @__PURE__ */ new Set([...before.keys(), ...after.keys()])].sort()) {
-    const oldHash = before.get(path2);
-    const newHash = after.get(path2);
-    if (oldHash === void 0) files.push({ path: path2, change: "added" });
-    else if (newHash === void 0) files.push({ path: path2, change: "deleted" });
-    else if (oldHash !== newHash) files.push({ path: path2, change: "edited" });
-  }
-  return files.length === 0 ? { status: "clean" } : { status: "drifted", files };
-}
-
 // ../core/src/state/fingerprint.ts
-import { createHash as createHash2 } from "node:crypto";
+import { createHash as createHash3 } from "node:crypto";
 import { resolve, relative, sep } from "node:path";
 
 // ../core/src/state/agent-instructions.ts
@@ -20573,6 +20558,80 @@ function agentInstructionsBlock(text3) {
   return block2;
 }
 
+// ../core/src/state/package-fingerprint.ts
+import { createHash as createHash2 } from "node:crypto";
+var PACKAGE_JSON = "package.json";
+var SHORE_PACKAGE_SCRIPTS = {
+  "guard:check": "shore-guard check",
+  "lint:guard": "shore-guard guards edit",
+  "guard:rules": "shore-guard guards enforce --all"
+};
+var SHORE_HOOK_COMMAND = "npx --no-install shore-guard guards enforce --staged";
+var BOUNDARY_DEPS = ["eslint-plugin-boundaries", "eslint-import-resolver-typescript", "@typescript-eslint/parser", "typescript"];
+var LEGACY_CAPS_PLUGIN = "dependency:@typescript-eslint/eslint-plugin";
+var HUSKY_PREPARE = "script:prepare:husky";
+var HUSKY_DEP = "dependency:husky";
+var SIMPLE_PRE_COMMIT = "simple-git-hooks:pre-commit";
+var HUSKY_HOOK = ".husky/pre-commit";
+var EXTERNAL_HOOK_FILES = [HUSKY_HOOK, "lefthook.yml", "lefthook.yaml", ".pre-commit-config.yaml"];
+var scriptEntry = (name) => `script:${name}`;
+var dependencyEntry = (name) => `dependency:${name}`;
+function fingerprintPackageJson(contents) {
+  const manifest = JSON.parse(contents.toString("utf8"));
+  if (!isRecord(manifest)) throw new Error("Expected a package.json object");
+  const scripts = record2(manifest.scripts);
+  const deps = { ...record2(manifest.dependencies), ...record2(manifest.devDependencies) };
+  const entries = Object.entries(SHORE_PACKAGE_SCRIPTS).filter(([name, command]) => normalizedCommand(scripts[name]) === command).map(([name]) => scriptEntry(name));
+  for (const name of ["shore-guard", "eslint", ...BOUNDARY_DEPS, "husky", "@typescript-eslint/eslint-plugin"]) {
+    const specifier = deps[name];
+    if (typeof specifier === "string" && specifier.trim() !== "") entries.push(dependencyEntry(name));
+  }
+  if (commands(scripts.prepare).some((command) => /^(?:npx (?:--no-install )?)?husky(?: install)?$/u.test(command))) entries.push(HUSKY_PREPARE);
+  if (commands(record2(manifest["simple-git-hooks"])["pre-commit"]).includes(SHORE_HOOK_COMMAND)) entries.push(SIMPLE_PRE_COMMIT);
+  return packageFingerprint(entries);
+}
+function capturedPackageFingerprint(file2, state, trackLegacyCapsPlugin) {
+  const entries = file2.packageJson ?? [];
+  const managedHusky = (state.guards?.files ?? state.managedPaths).includes(HUSKY_HOOK) && entries.includes(HUSKY_PREPARE);
+  return packageFingerprint(entries.filter(
+    (entry2) => (managedHusky || entry2 !== HUSKY_PREPARE && entry2 !== HUSKY_DEP) && (trackLegacyCapsPlugin || entry2 !== LEGACY_CAPS_PLUGIN)
+  ));
+}
+function legacyPackageEntry(state) {
+  return state.fingerprint.files.find(({ path: path2, packageJson: packageJson2 }) => path2 === PACKAGE_JSON && packageJson2 === void 0);
+}
+async function migratePackageFingerprint(root, state, current, fs28) {
+  const config2 = await loadGuardConfig(root, fs28);
+  if (config2.status !== "ok") return void 0;
+  const decisions = config2.config.setupDecisions;
+  const expected = [...Object.keys(SHORE_PACKAGE_SCRIPTS).map(scriptEntry), ...["shore-guard", ...BOUNDARY_DEPS].map(dependencyEntry)];
+  if (decisions?.lint === "accepted") expected.push(dependencyEntry("eslint"));
+  if (decisions?.["commit-hook"] === "accepted") {
+    const files = state.guards?.files ?? state.managedPaths;
+    if (files.includes(HUSKY_HOOK)) expected.push(HUSKY_PREPARE, HUSKY_DEP);
+    else if (!EXTERNAL_HOOK_FILES.some((path2) => files.includes(path2))) expected.push(SIMPLE_PRE_COMMIT);
+  }
+  if (!expected.every((entry2) => current.packageJson?.includes(entry2) === true)) return void 0;
+  return capturedPackageFingerprint(current, state, decisions?.["quality-caps"] === "accepted");
+}
+function packageFingerprint(entries) {
+  const packageJson2 = [...entries].sort();
+  const sha2562 = createHash2("sha256").update(JSON.stringify(packageJson2)).digest("hex");
+  return { path: PACKAGE_JSON, sha256: sha2562, packageJson: packageJson2 };
+}
+function commands(value) {
+  return typeof value === "string" ? value.split(/&&|;|\n/u).map(normalizedCommand) : [];
+}
+function normalizedCommand(value) {
+  return typeof value === "string" ? value.trim().replace(/[ \t]+/gu, " ") : "";
+}
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function record2(value) {
+  return isRecord(value) ? value : {};
+}
+
 // ../core/src/state/fingerprint.ts
 async function fingerprintManagedFiles(root, managedPaths, fs28) {
   const paths = [...new Set(managedPaths)].sort();
@@ -20585,8 +20644,11 @@ async function fingerprintManagedFiles(root, managedPaths, fs28) {
       if (stat6.isSymbolicLink()) return { status: "file-error", path: path2, reason: "managed file is a symbolic link" };
       if (!stat6.isFile()) return { status: "file-error", path: path2, reason: "managed path is not a regular file" };
       const contents = await fs28.readFile(safe);
-      const managed = isAgentInstructionsFile(path2) ? managedInstructions(contents) : contents;
-      files.push({ path: path2, sha256: digest(managed) });
+      if (path2 === PACKAGE_JSON) files.push(fingerprintPackageJson(contents));
+      else {
+        const managed = isAgentInstructionsFile(path2) ? managedInstructions(contents) : contents;
+        files.push({ path: path2, sha256: digest(managed) });
+      }
     } catch (error62) {
       if (isNodeError3(error62) && error62.code === "ENOENT") continue;
       return { status: "file-error", path: path2, reason: message(error62) };
@@ -20596,7 +20658,7 @@ async function fingerprintManagedFiles(root, managedPaths, fs28) {
 }
 function combineFingerprints(files) {
   const sorted = [...files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-  const aggregate = createHash2("sha256");
+  const aggregate = createHash3("sha256");
   for (const file2 of sorted) aggregate.update(file2.path).update("\0").update(file2.sha256).update("\n");
   return { sha256: aggregate.digest("hex"), files: sorted };
 }
@@ -20606,7 +20668,7 @@ function resolveManagedPath(root, path2) {
   return rel !== "" && !rel.startsWith(`..${sep}`) && rel !== ".." && !rel.startsWith(sep) ? full : void 0;
 }
 function digest(value) {
-  return createHash2("sha256").update(value).digest("hex");
+  return createHash3("sha256").update(value).digest("hex");
 }
 function isNodeError3(error62) {
   return error62 instanceof Error && "code" in error62;
@@ -20623,6 +20685,38 @@ function managedInstructions(contents) {
   }
 }
 
+// ../core/src/state/drift.ts
+async function checkManagedDrift(root, state, fs28, paths) {
+  const current = await fingerprintManagedFiles(root, paths ?? state.managedPaths, fs28);
+  if (current.status !== "ok") return current;
+  const pkg = current.fingerprint.files.find(({ path: path2 }) => path2 === PACKAGE_JSON);
+  const legacy = legacyPackageEntry(state);
+  const replacement = pkg !== void 0 && legacy !== void 0 ? await migratePackageFingerprint(root, state, pkg, fs28) : void 0;
+  const stored = paths === void 0 ? state.fingerprint.files : state.fingerprint.files.filter(({ path: path2 }) => paths.includes(path2));
+  const files = stored.map((file2) => file2 === legacy ? replacement ?? file2 : file2);
+  return { status: "ok", drift: detectDrift({ ...state.fingerprint, files }, current.fingerprint) };
+}
+function detectDrift(stored, current) {
+  const before = new Map(stored.files.map((file2) => [file2.path, file2]));
+  const after = new Map(current.files.map((file2) => [file2.path, file2]));
+  const files = [];
+  for (const path2 of [.../* @__PURE__ */ new Set([...before.keys(), ...after.keys()])].sort()) {
+    const previous = before.get(path2);
+    const observed = after.get(path2);
+    if (previous === void 0) files.push({ path: path2, change: "added" });
+    else if (observed === void 0) files.push({ path: path2, change: "deleted" });
+    else if (!matches(previous, observed)) files.push({ path: path2, change: "edited" });
+  }
+  return files.length === 0 ? { status: "clean" } : { status: "drifted", files };
+}
+function matches(previous, observed) {
+  if (previous.path === PACKAGE_JSON && observed.packageJson !== void 0) {
+    const entries = observed.packageJson;
+    return previous.packageJson?.every((entry2) => entries.includes(entry2)) === true;
+  }
+  return previous.sha256 === observed.sha256;
+}
+
 // ../core/src/state/store.ts
 import * as nodeFs from "node:fs/promises";
 import { dirname as dirname3, join as join4 } from "node:path";
@@ -20630,7 +20724,11 @@ import { randomUUID } from "node:crypto";
 
 // ../core/src/state/types.ts
 var STATE_SCHEMA_VERSION = 1;
-var fileFingerprintSchema = external_exports.object({ path: external_exports.string().min(1), sha256: external_exports.string().regex(/^[a-f0-9]{64}$/) }).strict();
+var fileFingerprintSchema = external_exports.object({
+  path: external_exports.string().min(1),
+  sha256: external_exports.string().regex(/^[a-f0-9]{64}$/),
+  packageJson: external_exports.array(external_exports.string().min(1)).optional()
+}).strict();
 var repositoryFingerprintSchema = external_exports.object({
   sha256: external_exports.string().regex(/^[a-f0-9]{64}$/),
   files: external_exports.array(fileFingerprintSchema)
@@ -20742,25 +20840,25 @@ async function loadState(root, fs28 = nodeFileSystem) {
 function migrateLegacyState(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
   const state = { ...value };
-  if (isRecord(state.guards) && typeof state.guards.policyHash === "string") {
+  if (isRecord2(state.guards) && typeof state.guards.policyHash === "string") {
     const { policyHash, ...guards } = state.guards;
     state.guards = { ...guards, sourceHash: policyHash, sourceId: "legacy-policy" };
   }
-  if (isRecord(state.guardsProgress) && typeof state.guardsProgress.policyHash === "string") {
+  if (isRecord2(state.guardsProgress) && typeof state.guardsProgress.policyHash === "string") {
     const { policyHash, ...progress } = state.guardsProgress;
     state.guardsProgress = { ...progress, sourceHash: policyHash, source: { kind: "source", path: ".shore/policy.json" } };
   }
   if (Array.isArray(state.reports)) {
     const reports = state.reports;
     state.reports = reports.map((report) => {
-      if (!isRecord(report) || typeof report.policyHash !== "string") return report;
+      if (!isRecord2(report) || typeof report.policyHash !== "string") return report;
       const { policyHash, ...rest } = report;
       return { ...rest, sourceHash: policyHash };
     });
   }
   return state;
 }
-function isRecord(value) {
+function isRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 async function saveState(root, state, fs28 = nodeFileSystem) {
@@ -20800,12 +20898,21 @@ function message2(error62) {
 async function saveManagedState(root, state, changedPaths, fs28 = nodeFileSystem) {
   const managed = new Set(state.managedPaths);
   const changed = new Set(changedPaths);
+  const legacy = managed.has(PACKAGE_JSON) ? legacyPackageEntry(state) : void 0;
+  const migrated = legacy !== void 0 && !changed.has(PACKAGE_JSON) ? await migrateUnchangedPackage(root, state, fs28) : void 0;
+  if (changed.size === 0 && migrated === void 0) return;
   const current = await fingerprintManagedFiles(root, changedPaths.filter((path2) => managed.has(path2)), fs28);
   if (current.status !== "ok") throw new Error(`${current.path}: ${current.reason}`);
-  const preserved = state.fingerprint.files.filter(({ path: path2 }) => managed.has(path2) && !changed.has(path2));
-  const fingerprint3 = combineFingerprints([...preserved, ...current.fingerprint.files]);
+  const preserved = state.fingerprint.files.filter(({ path: path2 }) => managed.has(path2) && !changed.has(path2) && path2 !== migrated?.path);
+  const refreshed = current.fingerprint.files.map((file2) => file2.path === PACKAGE_JSON ? capturedPackageFingerprint(file2, state, false) : file2);
+  const fingerprint3 = combineFingerprints([...preserved, ...refreshed, ...migrated === void 0 ? [] : [migrated]]);
   const saved = await saveState(root, { ...state, fingerprint: fingerprint3 }, fs28);
   if (saved.status === "error") throw new Error(saved.reason);
+}
+async function migrateUnchangedPackage(root, state, fs28) {
+  const current = await fingerprintManagedFiles(root, [PACKAGE_JSON], fs28);
+  const file2 = current.status === "ok" ? current.fingerprint.files[0] : void 0;
+  return file2 === void 0 ? void 0 : migratePackageFingerprint(root, state, file2, fs28);
 }
 async function writeManagedFile(root, relativePath, text3, state, fs28 = nodeFileSystem) {
   const path2 = resolveManagedPath(root, relativePath);
@@ -21112,7 +21219,7 @@ async function inventoryToolchain({ root, fs: fs28 }) {
 async function readPackageJson(root, fs28) {
   try {
     const value = JSON.parse(await fs28.readText(join11(root, "package.json")));
-    return isRecord2(value) ? value : void 0;
+    return isRecord3(value) ? value : void 0;
   } catch {
     return void 0;
   }
@@ -21121,10 +21228,10 @@ function dependencyNames(pkg) {
   return /* @__PURE__ */ new Set([...Object.keys(stringRecord(pkg?.dependencies)), ...Object.keys(stringRecord(pkg?.devDependencies))]);
 }
 function stringRecord(value) {
-  if (!isRecord2(value)) return {};
+  if (!isRecord3(value)) return {};
   return Object.fromEntries(Object.entries(value).filter((entry2) => typeof entry2[1] === "string"));
 }
-function isRecord2(value) {
+function isRecord3(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 async function firstExisting(root, fs28, paths) {
@@ -21134,7 +21241,7 @@ async function firstExisting(root, fs28, paths) {
 async function readEslintVersion(root, fs28) {
   try {
     const value = JSON.parse(await fs28.readText(join11(root, "node_modules/eslint/package.json")));
-    return isRecord2(value) && typeof value.version === "string" ? value.version : void 0;
+    return isRecord3(value) && typeof value.version === "string" ? value.version : void 0;
   } catch {
     return void 0;
   }
@@ -21142,7 +21249,7 @@ async function readEslintVersion(root, fs28) {
 async function readStrict(path2, fs28) {
   try {
     const value = parseJsonc(await fs28.readText(path2));
-    if (!isRecord2(value) || !isRecord2(value.compilerOptions) || typeof value.compilerOptions.strict !== "boolean") return void 0;
+    if (!isRecord3(value) || !isRecord3(value.compilerOptions) || typeof value.compilerOptions.strict !== "boolean") return void 0;
     return value.compilerOptions.strict;
   } catch {
     return void 0;
@@ -22086,7 +22193,7 @@ import { readFile as readFile10 } from "node:fs/promises";
 import { relative as relative4 } from "node:path";
 
 // ../policy/src/hash.ts
-import { createHash as createHash3 } from "node:crypto";
+import { createHash as createHash4 } from "node:crypto";
 function canonicalize(value) {
   if (value === null || typeof value === "boolean" || typeof value === "string") return JSON.stringify(value);
   if (typeof value === "number") {
@@ -22097,16 +22204,16 @@ function canonicalize(value) {
   if (typeof value === "object") {
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) throw new TypeError("canonical JSON accepts only plain objects");
-    const record7 = value;
-    const entries = Object.keys(record7).filter((key) => record7[key] !== void 0).sort().map(
-      (key) => `${JSON.stringify(key)}:${canonicalize(record7[key])}`
+    const record8 = value;
+    const entries = Object.keys(record8).filter((key) => record8[key] !== void 0).sort().map(
+      (key) => `${JSON.stringify(key)}:${canonicalize(record8[key])}`
     );
     return `{${entries.join(",")}}`;
   }
   throw new TypeError(`canonical JSON does not support ${typeof value}`);
 }
 function hash2(pack) {
-  return `sha256:${createHash3("sha256").update(canonicalize(pack), "utf8").digest("hex")}`;
+  return `sha256:${createHash4("sha256").update(canonicalize(pack), "utf8").digest("hex")}`;
 }
 
 // ../policy/src/types.ts
@@ -22886,7 +22993,7 @@ function scrubBlueprint(pack, options2) {
 }
 function removePrivateKeys(value) {
   if (Array.isArray(value)) return value.map(removePrivateKeys);
-  if (!isRecord3(value)) return value;
+  if (!isRecord4(value)) return value;
   return Object.fromEntries(Object.entries(value).filter(([key]) => !PRIVATE_KEYS.has(key)).map(([key, child]) => [key, removePrivateKeys(child)]));
 }
 function findIdentifiers(value, path2, identifiers, fields) {
@@ -22901,13 +23008,13 @@ function findIdentifiers(value, path2, identifiers, fields) {
     });
     return;
   }
-  if (isRecord3(value)) {
+  if (isRecord4(value)) {
     Object.entries(value).forEach(([key, child]) => {
       findIdentifiers(child, `${path2}.${key}`, identifiers, fields);
     });
   }
 }
-function isRecord3(value) {
+function isRecord4(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -23008,10 +23115,10 @@ function validateArchitectureManifest(input2) {
 }
 
 // ../policy/src/compose.ts
-import { createHash as createHash4 } from "node:crypto";
+import { createHash as createHash5 } from "node:crypto";
 var NAMESPACE_SEPARATOR = ".";
 function digest2(value) {
-  return createHash4("sha256").update(canonicalize(value), "utf8").digest("hex");
+  return createHash5("sha256").update(canonicalize(value), "utf8").digest("hex");
 }
 function codebaseKey(path2) {
   const normalized = path2 === "" ? "." : path2;
@@ -24086,9 +24193,9 @@ ${REMEDIATION}`);
 function importSpecifier(source, diagnostic) {
   const line = source?.split(/\r?\n/u)[(diagnostic.line ?? 1) - 1];
   if (line === void 0) return "(unknown specifier)";
-  const matches = [...line.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*)(['"])((?:\\.|(?!\1).)*)\1/gu)];
+  const matches2 = [...line.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*)(['"])((?:\\.|(?!\1).)*)\1/gu)];
   const column = (diagnostic.column ?? 1) - 1;
-  const match = matches.find((candidate) => candidate.index <= column && candidate.index + candidate[0].length > column) ?? matches.find((candidate) => candidate.index >= column);
+  const match = matches2.find((candidate) => candidate.index <= column && candidate.index + candidate[0].length > column) ?? matches2.find((candidate) => candidate.index >= column);
   const literal2 = [...line.matchAll(/(['"])((?:\\.|(?!\1).)*)\1/gu)].find((candidate) => candidate.index <= column && candidate.index + candidate[0].length > column);
   return match?.[2] ?? literal2?.[2] ?? "(unknown specifier)";
 }
@@ -24278,7 +24385,7 @@ import { dirname as dirname10, join as join19, relative as relative8, resolve as
 import { isDeepStrictEqual } from "node:util";
 
 // ../enforcement/src/eslint/quality-caps-inputs.ts
-import { createHash as createHash5 } from "node:crypto";
+import { createHash as createHash6 } from "node:crypto";
 import * as fs9 from "node:fs/promises";
 import { dirname as dirname7, join as join16, relative as relative7, resolve as resolve9, sep as sep4 } from "node:path";
 
@@ -24514,7 +24621,7 @@ async function sourcePaths(directory) {
 async function fingerprint(path2) {
   try {
     if (!(await fs9.stat(path2)).isFile()) return "other";
-    return createHash5("sha256").update(await fs9.readFile(path2)).digest("hex");
+    return createHash6("sha256").update(await fs9.readFile(path2)).digest("hex");
   } catch (error62) {
     if (!missing(error62)) throw error62;
     try {
@@ -24905,20 +25012,20 @@ function compareQualityCaps(previous, current, pathExists2) {
 }
 
 // ../enforcement/src/eslint/quality-caps.ts
-function record2(value) {
+function record3(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function qualityCapNumericRule(ruleId) {
   return QUALITY_CAP_NUMERIC_RULES.find((rule2) => qualityCapRuleId(rule2) === ruleId);
 }
 function validatedCaps(value) {
-  if (!record2(value) || value.version !== 1 || !record2(value.files) || Object.keys(value).length !== 2) throw new Error("expected an object with version 1 and files");
+  if (!record3(value) || value.version !== 1 || !record3(value.files) || Object.keys(value).length !== 2) throw new Error("expected an object with version 1 and files");
   const files = [];
   for (const [path2, entry2] of Object.entries(value.files)) {
     if (path2 === "" || path2.includes("\\") || path2.includes("\0") || posix.isAbsolute(path2) || /^[A-Za-z]:/u.test(path2) || path2.split("/").some((part) => part === "" || part === "." || part === "..")) {
       throw new Error(`expected a POSIX relative file path: ${path2}`);
     }
-    if (!record2(entry2) || Object.keys(entry2).length === 0) throw new Error(`expected a non-empty rule object for ${path2}`);
+    if (!record3(entry2) || Object.keys(entry2).length === 0) throw new Error(`expected a non-empty rule object for ${path2}`);
     const rules = {};
     for (const [name, ceiling] of Object.entries(entry2)) {
       const rule2 = QUALITY_CAP_NUMERIC_RULES.find((candidate) => candidate === name);
@@ -25099,7 +25206,7 @@ async function aliasPatterns(repoPath, fileName = "tsconfig.json", seen = /* @__
   const inherited = parsed.extends === void 0 || !parsed.extends.startsWith(".") ? [] : await aliasPatterns(repoPath, resolve11(relative10(repoPath, resolve11(full, "..")), parsed.extends.endsWith(".json") ? parsed.extends : `${parsed.extends}.json`), seen);
   return [...inherited, ...Object.keys(parsed.compilerOptions?.paths ?? {})];
 }
-function isRecord4(value) {
+function isRecord5(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function aliasMatches(specifier, pattern) {
@@ -25117,12 +25224,12 @@ async function assertAliasesResolved(options2, settings) {
   } catch {
     throw new DepcruiseConfigurationError(`dependency-cruiser could not audit TypeScript aliases: ${audit.stderr.trim() || audit.stdout.trim() || `exit ${String(audit.exitCode)}`}`);
   }
-  if (!isRecord4(output2) || !Array.isArray(output2.modules)) throw new DepcruiseConfigurationError("dependency-cruiser returned malformed JSON while auditing TypeScript aliases");
+  if (!isRecord5(output2) || !Array.isArray(output2.modules)) throw new DepcruiseConfigurationError("dependency-cruiser returned malformed JSON while auditing TypeScript aliases");
   const unresolved = /* @__PURE__ */ new Set();
   for (const module of output2.modules) {
-    if (!isRecord4(module) || !Array.isArray(module.dependencies)) continue;
+    if (!isRecord5(module) || !Array.isArray(module.dependencies)) continue;
     for (const dependency of module.dependencies) {
-      if (!isRecord4(dependency) || dependency.couldNotResolve !== true && dependency.resolved !== false || typeof dependency.module !== "string") continue;
+      if (!isRecord5(dependency) || dependency.couldNotResolve !== true && dependency.resolved !== false || typeof dependency.module !== "string") continue;
       if (aliases.some((alias) => aliasMatches(dependency.module, alias))) unresolved.add(dependency.module);
     }
   }
@@ -25136,16 +25243,16 @@ async function runDepcruiseEnforcement(options2) {
 
 // ../enforcement/src/depcruise/shrink-check.ts
 import * as fs14 from "node:fs/promises";
-function isRecord5(value) {
+function isRecord6(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function parseViolations(value) {
   if (!Array.isArray(value)) return void 0;
-  return value.every((entry2) => isRecord5(entry2) && typeof entry2.type === "string" && isRecord5(entry2.rule) && typeof entry2.rule.name === "string") ? value : void 0;
+  return value.every((entry2) => isRecord6(entry2) && typeof entry2.type === "string" && isRecord6(entry2.rule) && typeof entry2.rule.name === "string") ? value : void 0;
 }
 function withoutSeverity(value) {
   if (Array.isArray(value)) return value.map(withoutSeverity);
-  if (!isRecord5(value)) return value;
+  if (!isRecord6(value)) return value;
   return Object.fromEntries(Object.keys(value).filter((key) => key !== "severity").sort().map((key) => [key, withoutSeverity(value[key])]));
 }
 function identity(violation) {
@@ -25798,8 +25905,8 @@ async function manifestLintPaths({ repoPath, touched, caps, suppressions, tracke
   if (tracked !== void 0) {
     const indexPath = SUPPRESSION_PATHS.find((path2) => tracked.has(path2));
     if (indexPath !== suppressions.path) return void 0;
-    const matches = await Promise.all([caps, suppressions].map((manifest) => matchesIndex(repoPath, manifest, tracked)));
-    if (matches.includes(false)) return void 0;
+    const matches2 = await Promise.all([caps, suppressions].map((manifest) => matchesIndex(repoPath, manifest, tracked)));
+    if (matches2.includes(false)) return void 0;
   }
   const changed = [...changedEntries(caps), ...changedEntries(suppressions)];
   return [.../* @__PURE__ */ new Set([...touched, ...changed.filter((path2) => isRepositorySource(repoPath, path2) && (tracked?.has(path2) ?? true))])];
@@ -26007,7 +26114,7 @@ async function writeEditReceipt(repoPath, receipt) {
     });
   }
 }
-function record3(value) {
+function record4(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function receiptFiles(value) {
@@ -26015,7 +26122,7 @@ function receiptFiles(value) {
 }
 function receiptRuns(value) {
   if (value === void 0) return {};
-  if (!record3(value)) return void 0;
+  if (!record4(value)) return void 0;
   const runs = {};
   for (const [caller, count] of Object.entries(value)) {
     if (!isEditCaller(caller) || typeof count !== "number" || !Number.isInteger(count) || count < 0) return void 0;
@@ -26026,7 +26133,7 @@ function receiptRuns(value) {
 async function readEditReceipt(repoPath) {
   try {
     const value = JSON.parse(await fs20.readFile(join24(repoPath, EDIT_RECEIPT_FILE), "utf8"));
-    if (!record3(value) || typeof value.at !== "string" || new Date(value.at).toISOString() !== value.at || !receiptFiles(value.files) || typeof value.exitCode !== "number" || !Number.isInteger(value.exitCode) || value.exitCode < 0 || !isEditCaller(value.caller)) return void 0;
+    if (!record4(value) || typeof value.at !== "string" || new Date(value.at).toISOString() !== value.at || !receiptFiles(value.files) || typeof value.exitCode !== "number" || !Number.isInteger(value.exitCode) || value.exitCode < 0 || !isEditCaller(value.caller)) return void 0;
     const runs = receiptRuns(value.runs);
     if (runs === void 0) return void 0;
     const { trigger } = value;
@@ -26039,7 +26146,7 @@ async function readEditReceipt(repoPath) {
 
 // ../enforcement/src/gates/edit-gate.ts
 var EDIT_GATE_INPUT_ERROR = 64;
-function record4(value) {
+function record5(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function parsePostToolUseInput(source) {
@@ -26050,8 +26157,8 @@ function parsePostToolUseInput(source) {
   } catch (error62) {
     throw new Error(`Malformed PostToolUse JSON: ${error62 instanceof Error ? error62.message : String(error62)}`);
   }
-  if (!record4(value)) throw new Error("Malformed PostToolUse payload: expected an object.");
-  const input2 = record4(value.tool_input) ? value.tool_input : value;
+  if (!record5(value)) throw new Error("Malformed PostToolUse payload: expected an object.");
+  const input2 = record5(value.tool_input) ? value.tool_input : value;
   const candidates = [input2.file_path, input2.path, input2.paths, input2.file_paths];
   const paths = candidates.flatMap((candidate) => typeof candidate === "string" ? [candidate] : Array.isArray(candidate) ? candidate.filter((item) => typeof item === "string") : []);
   if (paths.length === 0) throw new Error("PostToolUse payload has no changed path (tool_input.file_path or paths).");
@@ -26235,7 +26342,6 @@ import { constants as constants2 } from "node:fs";
 import { isAbsolute as isAbsolute4, join as join25, resolve as resolve17 } from "node:path";
 var START = "# shore-guard:start";
 var END = "# shore-guard:end";
-var SHORE_HOOK_COMMAND = "npx --no-install shore-guard guards enforce --staged";
 async function exists4(path2) {
   try {
     await fs21.access(path2);
@@ -26316,9 +26422,9 @@ function composeLefthook(source, command) {
       run: ${command}
     ${END}
 `;
-  const commands = /(^|\n)(\s{2}commands:\s*\n)/u.exec(source);
-  if (commands !== null) {
-    const at = commands.index + commands[0].length;
+  const commands2 = /(^|\n)(\s{2}commands:\s*\n)/u.exec(source);
+  if (commands2 !== null) {
+    const at = commands2.index + commands2[0].length;
     return `${source.slice(0, at)}${entry2}${source.slice(at)}`;
   }
   return `${source.trimEnd()}
@@ -26431,11 +26537,11 @@ var projectEdit = { event: "PostToolUse", marker: "project-edit" };
 var projectStart = { event: "SessionStart", marker: "project-session-start" };
 var projectStop = { event: "Stop", marker: "project-turn" };
 var projectHooks = [projectEdit, projectStart, projectStop];
-function isRecord6(value) {
+function isRecord7(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function ownedCommand(hook, marker) {
-  if (!isRecord6(hook) || typeof hook.command !== "string") return void 0;
+  if (!isRecord7(hook) || typeof hook.command !== "string") return void 0;
   return hook.command.split(/\s/u)[0] === `${MANAGED_COMMAND_PREFIX}${marker}` ? hook.command : void 0;
 }
 async function readSettings(path2, allowEmpty = true) {
@@ -26452,16 +26558,16 @@ async function readSettings(path2, allowEmpty = true) {
   } catch (error62) {
     throw new Error(`Failed to parse ${path2}: ${error62 instanceof Error ? error62.message : String(error62)}`);
   }
-  if (!isRecord6(parsed)) throw new Error(`Expected JSON object at ${path2}`);
+  if (!isRecord7(parsed)) throw new Error(`Expected JSON object at ${path2}`);
   return { raw, value: parsed };
 }
 function hooksRecord(settings) {
-  const hooks = isRecord6(settings["hooks"]) ? settings["hooks"] : {};
+  const hooks = isRecord7(settings["hooks"]) ? settings["hooks"] : {};
   settings["hooks"] = hooks;
   return hooks;
 }
 function eventEntries(settings, event) {
-  const entries = isRecord6(settings.hooks) ? settings.hooks[event] : void 0;
+  const entries = isRecord7(settings.hooks) ? settings.hooks[event] : void 0;
   return Array.isArray(entries) ? entries : [];
 }
 function turnCommand(marker, script) {
@@ -26481,7 +26587,7 @@ function replaceManaged(entries, marker, replacement) {
   const next = [];
   let found = false;
   for (const entry2 of entries) {
-    if (!isRecord6(entry2) || !Array.isArray(entry2.hooks)) {
+    if (!isRecord7(entry2) || !Array.isArray(entry2.hooks)) {
       next.push(entry2);
       continue;
     }
@@ -26543,9 +26649,9 @@ async function projectEditHookCommand(settingsPath) {
   const loaded = await readSettings(settingsPath, false);
   if (loaded === void 0) return void 0;
   for (const entry2 of eventEntries(loaded.value, projectEdit.event)) {
-    if (!isRecord6(entry2) || !Array.isArray(entry2.hooks)) continue;
-    const commands = entry2.hooks;
-    for (const hook of commands) {
+    if (!isRecord7(entry2) || !Array.isArray(entry2.hooks)) continue;
+    const commands2 = entry2.hooks;
+    for (const hook of commands2) {
       const command = ownedCommand(hook, projectEdit.marker);
       if (command !== void 0) return command;
     }
@@ -26563,12 +26669,12 @@ async function turnEndHooksPresent(settingsPath, source) {
   return registrations.every(({ event, marker }) => {
     const matcher = event === "SessionStart" ? "startup|resume|clear" : void 0;
     const prefix = `${MANAGED_COMMAND_PREFIX}${marker} ${launcher}`;
-    return eventEntries(loaded.value, event).some((entry2) => isRecord6(entry2) && entry2.matcher === matcher && Array.isArray(entry2.hooks) && entry2.hooks.some((hook) => isRecord6(hook) && hook.type === "command" && hook.timeout === 60 && typeof hook.command === "string" && hook.command.startsWith(prefix) && hook.command.length > prefix.length));
+    return eventEntries(loaded.value, event).some((entry2) => isRecord7(entry2) && entry2.matcher === matcher && Array.isArray(entry2.hooks) && entry2.hooks.some((hook) => isRecord7(hook) && hook.type === "command" && hook.timeout === 60 && typeof hook.command === "string" && hook.command.startsWith(prefix) && hook.command.length > prefix.length));
   });
 }
 function validateProjectHooks(settings) {
   if (settings.hooks === void 0) return;
-  if (!isRecord6(settings.hooks)) throw new Error("Expected hooks to be a JSON object.");
+  if (!isRecord7(settings.hooks)) throw new Error("Expected hooks to be a JSON object.");
   for (const { event } of projectHooks) {
     if (settings.hooks[event] !== void 0 && !Array.isArray(settings.hooks[event])) throw new Error(`Expected hooks.${event} to be an array.`);
   }
@@ -26613,13 +26719,13 @@ async function readInstalledPlugin(context) {
   const entries = await readPluginEntries(context.homeDir, context.fs);
   if (entries.length === 0) return { installed: false };
   const latest = entries.at(-1);
-  const version2 = isRecord7(latest) && typeof latest["version"] === "string" ? latest["version"] : void 0;
+  const version2 = isRecord8(latest) && typeof latest["version"] === "string" ? latest["version"] : void 0;
   return { installed: true, ...version2 === void 0 ? {} : { version: version2 } };
 }
 async function claudePluginRegistration(home, fs28, appliesTo) {
   const entries = await readPluginEntries(home, fs28);
-  const applicable = entries.filter((entry2) => !isRecord7(entry2) || typeof entry2.projectPath !== "string" || appliesTo(entry2.projectPath));
-  const manifests = applicable.flatMap((entry2) => isRecord7(entry2) && typeof entry2.installPath === "string" && isAbsolute5(entry2.installPath) ? [join27(entry2.installPath, "hooks/hooks.json")] : []);
+  const applicable = entries.filter((entry2) => !isRecord8(entry2) || typeof entry2.projectPath !== "string" || appliesTo(entry2.projectPath));
+  const manifests = applicable.flatMap((entry2) => isRecord8(entry2) && typeof entry2.installPath === "string" && isAbsolute5(entry2.installPath) ? [join27(entry2.installPath, "hooks/hooks.json")] : []);
   const turnEnd = await Promise.all(manifests.map((manifest) => turnEndHooksPresent(manifest, "plugin").catch(() => false)));
   return { edit: applicable.length > 0, turnEnd: turnEnd.includes(true) };
 }
@@ -26627,9 +26733,9 @@ async function readPluginEntries(home, fs28) {
   try {
     const raw = await fs28.readFile(join27(home, ".claude/plugins/installed_plugins.json"));
     const parsed = JSON.parse(raw);
-    if (!isRecord7(parsed)) return [];
+    if (!isRecord8(parsed)) return [];
     const plugins = parsed["plugins"];
-    if (!isRecord7(plugins)) return [];
+    if (!isRecord8(plugins)) return [];
     const entries = plugins[PLUGIN];
     const list = Array.isArray(entries) ? entries : [];
     return list;
@@ -26648,7 +26754,7 @@ ${result3.stderr}`);
 function commandError(action, stderr) {
   return new Error(`Failed to ${action}${stderr.trim() === "" ? "." : `: ${stderr.trim()}`}`);
 }
-function isRecord7(value) {
+function isRecord8(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isMissing2(error62) {
@@ -26675,7 +26781,7 @@ function commandFor(home) {
   const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'";
   return `node ${quote(join28(resolve18(home), ADAPTER))}`;
 }
-function isRecord8(value) {
+function isRecord9(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 async function readOptionalFile(path2) {
@@ -26692,8 +26798,8 @@ async function readHooks(home) {
   const path2 = join28(home, "hooks.json");
   const text3 = await readOptionalFile(path2);
   const config2 = text3 === void 0 ? {} : JSON.parse(text3);
-  if (!isRecord8(config2) || config2.hooks !== void 0 && !isRecord8(config2.hooks)) throw new Error(`Invalid Codex hook configuration at ${path2}.`);
-  const hooks = isRecord8(config2.hooks) ? config2.hooks : {};
+  if (!isRecord9(config2) || config2.hooks !== void 0 && !isRecord9(config2.hooks)) throw new Error(`Invalid Codex hook configuration at ${path2}.`);
+  const hooks = isRecord9(config2.hooks) ? config2.hooks : {};
   const events = EVENTS.map(({ name, matcher }) => {
     const existing = hooks[name];
     if (existing !== void 0 && !Array.isArray(existing)) throw new Error(`Expected hooks.${name} to be an array in ${path2}.`);
@@ -26703,17 +26809,17 @@ async function readHooks(home) {
   return { path: path2, text: text3, config: config2, hooks, events };
 }
 function isShoreHook(entry2, command) {
-  return isRecord8(entry2) && entry2.type === "command" && entry2.command === command;
+  return isRecord9(entry2) && entry2.type === "command" && entry2.command === command;
 }
 function matchedHooks(entry2, matcher) {
-  return isRecord8(entry2) && entry2.matcher === matcher && Array.isArray(entry2.hooks) ? entry2.hooks : [];
+  return isRecord9(entry2) && entry2.matcher === matcher && Array.isArray(entry2.hooks) ? entry2.hooks : [];
 }
 function withoutShoreHooks(entries, matcher, command) {
   return entries.flatMap((entry2) => {
     const original = matchedHooks(entry2, matcher);
     const hooks = original.filter((hook) => !isShoreHook(hook, command));
     if (hooks.length === original.length) return [entry2];
-    return hooks.length === 0 || !isRecord8(entry2) ? [] : [{ ...entry2, hooks }];
+    return hooks.length === 0 || !isRecord9(entry2) ? [] : [{ ...entry2, hooks }];
   });
 }
 async function atomicWrite(path2, text3) {
@@ -26961,9 +27067,9 @@ async function runDoctor(root, deps = {}) {
   } else add(diag("remote", "warning", remote.reason, remote.remediation), remote.status === "decision" ? EXIT_CODES.userDecisionRequired : EXIT_CODES.remoteUnavailable);
   const state = await loadState(root);
   if (state.status === "ok") {
-    const current = await fingerprintManagedFiles(root, state.state.managedPaths, nodeFileSystem);
+    const current = await checkManagedDrift(root, state.state, nodeFileSystem);
     if (current.status === "ok") {
-      const drift = detectDrift(state.state.fingerprint, current.fingerprint);
+      const { drift } = current;
       if (drift.status === "drifted") add(diag("drift", "error", `Managed-file drift: ${drift.files.map((f) => `${f.path} (${f.change})`).join(", ")}.`, drift.files.some(({ path: path2, change }) => path2 === ".shore/guard.json" && change !== "deleted") ? "Review the config, then run shore-guard doctor --accept-config to accept intentional config edits. Review or restore any other changed files." : "Review or restore the changed files.", drift.files.map((f) => f.path)), EXIT_CODES.userDecisionRequired);
       else add(diag("drift", "info", "Managed files match initialized state.", "No action required."));
     } else add(diag("drift", "error", `${current.path}: ${current.reason}`, "Repair the managed path and rerun doctor.", [current.path]), EXIT_CODES.config);
@@ -27103,11 +27209,11 @@ async function resolveInitConnection(root, connection, configuredId, explicitRep
   const resolved = await connection.resolve(root);
   return resolved.status === "unavailable" ? { ...resolved, reason: initConnectionUnavailable(resolved.reason) } : resolved;
 }
-async function findRepository(client, matches) {
+async function findRepository(client, matches2) {
   let offset = 0;
   for (; ; ) {
     const page = await client.listRepos({ limit: 100, offset });
-    const match = page.repos.find(matches);
+    const match = page.repos.find(matches2);
     if (match !== void 0) return match;
     if (page.repos.length === 0 || offset + page.repos.length >= page.pagination.total) return void 0;
     offset += page.repos.length;
@@ -27149,7 +27255,7 @@ import { join as join33 } from "node:path";
 import * as fs23 from "node:fs/promises";
 import { join as join31 } from "node:path";
 var known = /* @__PURE__ */ new Set(["repo", "ref", "thresholds", "timeoutMinutes", "pollSeconds", "apiUrl"]);
-function record5(value) {
+function record6(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 async function exists6(path2) {
@@ -27162,7 +27268,7 @@ function translateLegacyConfig(legacy) {
     config2.developBranch = legacy.ref;
     settings.push({ setting: "ref", disposition: "translated", target: "developBranch" });
   }
-  if (record5(legacy.thresholds)) {
+  if (record6(legacy.thresholds)) {
     config2.thresholds = legacy.thresholds;
     settings.push({ setting: "thresholds", disposition: "translated", target: "thresholds" });
   }
@@ -27193,7 +27299,7 @@ async function migrateLegacyConfig(root, state) {
   } catch (error62) {
     return { status: "invalid", source, reason: `invalid JSON: ${error62 instanceof Error ? error62.message : String(error62)}` };
   }
-  if (!record5(parsed)) return { status: "invalid", source, reason: "expected a JSON object" };
+  if (!record6(parsed)) return { status: "invalid", source, reason: "expected a JSON object" };
   const translated = translateLegacyConfig(parsed);
   await writeManagedFile(root, ".shore/guard.json", `${JSON.stringify(translated.config, null, 2)}
 `, state);
@@ -27334,9 +27440,9 @@ async function runInit(root, dependencies = {}) {
   const prior = await loadState(root);
   if (prior.status === "corrupt" || prior.status === "unsupported-version") return result2(EXIT_CODES.config, "error", formatStateFailure(prior));
   if (prior.status === "ok") {
-    const current = await fingerprintManagedFiles(root, prior.state.managedPaths, nodeFileSystem);
+    const current = await checkManagedDrift(root, prior.state, nodeFileSystem);
     if (current.status !== "ok") return result2(EXIT_CODES.config, "error", `${current.path}: ${current.reason}`);
-    const drift = detectDrift(prior.state.fingerprint, current.fingerprint);
+    const { drift } = current;
     if (drift.status === "drifted") return result2(EXIT_CODES.userDecisionRequired, "error", `Managed files have drifted; no files were overwritten: ${drift.files.map((f) => `${f.path} (${f.change})`).join(", ")}. Review the edits and choose whether to accept or restore them.`);
   }
   const migrationState = prior.status === "ok" && prior.state.managedPaths.includes(".shore/guard.json") ? { ...prior.state, updatedAt: clock.now().toISOString() } : void 0;
@@ -28576,7 +28682,7 @@ async function setConsent(options2) {
   }
   const current = await readOptionalJson(path2, fs28);
   if (!current.ok) return failure6(EXIT_CODES.config, current.message);
-  if (!isRecord9(current.value)) return failure6(EXIT_CODES.config, "Configuration must be a JSON object.");
+  if (!isRecord10(current.value)) return failure6(EXIT_CODES.config, "Configuration must be a JSON object.");
   const config2 = { ...current.value, schemaVersion: 1, feedbackReports: consent };
   try {
     await writeManagedFile(
@@ -28686,7 +28792,7 @@ async function persistState(root, state, fs28) {
   return saved.status === "ok" ? void 0 : failure6(EXIT_CODES.config, `Could not update state: ${saved.reason}`);
 }
 async function enrichReport(value, stage, options2) {
-  const source = isRecord9(value) ? value : {};
+  const source = isRecord10(value) ? value : {};
   const fs28 = options2.fs ?? defaultFs;
   const inventory = await (options2.inventory ?? (() => inventoryToolchain({ root: options2.cwd, fs: probeFileSystem(fs28) })))();
   const config2 = await loadGuardConfig(options2.cwd, fs28);
@@ -28719,9 +28825,9 @@ async function findBlueprintId(root, fs28) {
   const first = names[0];
   if (first === void 0) return void 0;
   const loaded = await readJson2(join34(directory, basename5(first)), fs28);
-  if (!loaded.ok || !isRecord9(loaded.value)) return void 0;
+  if (!loaded.ok || !isRecord10(loaded.value)) return void 0;
   const metadata = loaded.value["metadata"];
-  if (isRecord9(metadata) && typeof metadata["id"] === "string") return metadata["id"];
+  if (isRecord10(metadata) && typeof metadata["id"] === "string") return metadata["id"];
   return typeof loaded.value["blueprintId"] === "string" ? loaded.value["blueprintId"] : void 0;
 }
 function scrubIssues(report) {
@@ -28785,7 +28891,7 @@ async function assertConfinedWrite(root, target, fs28) {
   }
   return void 0;
 }
-function isRecord9(value) {
+function isRecord10(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isMissing5(error62) {
@@ -28920,7 +29026,7 @@ async function writeInstructions(root, target, manager, include, onSaveAccepted 
 
 // src/commands/guards-manifest.ts
 import * as fs26 from "node:fs/promises";
-import { createHash as createHash6 } from "node:crypto";
+import { createHash as createHash7 } from "node:crypto";
 import { isAbsolute as isAbsolute6, relative as relative12, resolve as resolve25, sep as sep8 } from "node:path";
 async function resolveManifestSource(root, manifestPath, blueprints) {
   const confined3 = confinedFile(root, manifestPath);
@@ -29000,16 +29106,16 @@ function confinedFile(root, path2) {
 function errorMessage4(error62) {
   if (error62 instanceof SyntaxError) return `invalid JSON: ${error62.message}`;
   if (error62 instanceof Error && "issues" in error62 && Array.isArray(error62.issues)) {
-    return error62.issues.map((issue3) => isRecord10(issue3) ? `${String(issue3.path)}: ${String(issue3.message)}` : String(issue3)).join("; ");
+    return error62.issues.map((issue3) => isRecord11(issue3) ? `${String(issue3.path)}: ${String(issue3.message)}` : String(issue3)).join("; ");
   }
   if (error62 instanceof Error && "code" in error62 && error62.code === "ENOENT") return "file does not exist";
   return error62 instanceof Error ? error62.message : String(error62);
 }
-function isRecord10(value) {
+function isRecord11(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function contentHash(contents) {
-  const digest3 = createHash6("sha256");
+  const digest3 = createHash7("sha256");
   for (const content of contents) digest3.update(String(Buffer.byteLength(content)), "utf8").update(":", "utf8").update(content, "utf8");
   return digest3.digest("hex");
 }
@@ -29072,9 +29178,9 @@ async function buildPlan(root, inventory, source, shoreGeneratedEntry, cliVersio
 }
 async function planItems(root, inventory, cliVersion) {
   const manifest = await readRecord(join36(root, "package.json"));
-  const dependencies = { ...isRecord11(manifest.dependencies) ? manifest.dependencies : {}, ...isRecord11(manifest.devDependencies) ? manifest.devDependencies : {} };
+  const dependencies = { ...isRecord12(manifest.dependencies) ? manifest.dependencies : {}, ...isRecord12(manifest.devDependencies) ? manifest.devDependencies : {} };
   const config2 = await readRecord(join36(root, ".shore/guard.json"));
-  const recorded = isRecord11(config2.setupDecisions) ? config2.setupDecisions : {};
+  const recorded = isRecord12(config2.setupDecisions) ? config2.setupDecisions : {};
   const framework = await detectHookFramework(root);
   const hook = await verifyHookActivation(root);
   const workflows = await workflowFiles(root);
@@ -29197,7 +29303,7 @@ async function workflowHasGuard(root, workflows) {
 async function readRecord(path2) {
   try {
     const value = JSON.parse(await fs27.readFile(path2, "utf8"));
-    return isRecord11(value) ? value : {};
+    return isRecord12(value) ? value : {};
   } catch {
     return {};
   }
@@ -29231,7 +29337,7 @@ async function resolveGuardsSource(root, blueprint, source, manifest, blueprints
     try {
       pack = proposalToPack(validateProposal(input2));
     } catch (error62) {
-      const issues = error62 instanceof Error && "issues" in error62 && Array.isArray(error62.issues) ? error62.issues.map((issue3) => isRecord11(issue3) ? `${String(issue3.path)}: ${String(issue3.message)}` : String(issue3)).join("; ") : direct.error.issues.map((issue3) => `${issue3.path.join(".") || "$"}: ${issue3.message}`).join("; ");
+      const issues = error62 instanceof Error && "issues" in error62 && Array.isArray(error62.issues) ? error62.issues.map((issue3) => isRecord12(issue3) ? `${String(issue3.path)}: ${String(issue3.message)}` : String(issue3)).join("; ") : direct.error.issues.map((issue3) => `${issue3.path.join(".") || "$"}: ${issue3.message}`).join("; ");
       return { error: `Invalid architecture source: ${issues}`, exitCode: EXIT_CODES.config };
     }
   }
@@ -29254,7 +29360,7 @@ async function hasShoreGeneratedEntry(root, inventory) {
     throw error62;
   }
 }
-function isRecord11(value) {
+function isRecord12(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isMissing6(error62) {
@@ -29312,12 +29418,12 @@ async function readIfPresent(path2) {
     throw error62;
   }
 }
-async function runGuardInstalls(root, commands, processPort) {
+async function runGuardInstalls(root, commands2, processPort) {
   const snapshots = await Promise.all(INSTALL_FILES.map(async (name) => {
     const path2 = join38(root, name);
     return { path: path2, before: await readIfPresent(path2) };
   }));
-  for (const { binary, args } of commands) {
+  for (const { binary, args } of commands2) {
     let result3;
     try {
       result3 = await processPort(binary, args, root);
@@ -29445,9 +29551,9 @@ async function vscodeStatus(root, files) {
     } catch {
       return { caller: "vscode", status: "skipped", detail: VSCODE_MANUAL };
     }
-    if (!isRecord12(settings)) return { caller: "vscode", status: "skipped", detail: VSCODE_MANUAL };
-    const actions = isRecord12(settings["editor.codeActionsOnSave"]) ? settings["editor.codeActionsOnSave"] : {};
-    const options2 = isRecord12(settings["eslint.options"]) ? settings["eslint.options"] : {};
+    if (!isRecord13(settings)) return { caller: "vscode", status: "skipped", detail: VSCODE_MANUAL };
+    const actions = isRecord13(settings["editor.codeActionsOnSave"]) ? settings["editor.codeActionsOnSave"] : {};
+    const options2 = isRecord13(settings["eslint.options"]) ? settings["eslint.options"] : {};
     if (actions["source.fixAll.eslint"] === "explicit" && options2.overrideConfigFile === "eslint.config.shore.mjs") {
       return { caller: "vscode", status: "present", detail: `in ${VSCODE_SETTINGS}` };
     }
@@ -29465,7 +29571,7 @@ async function vscodeStatus(root, files) {
 function message8(error62) {
   return error62 instanceof Error ? error62.message : String(error62);
 }
-function isRecord12(value) {
+function isRecord13(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -29515,13 +29621,11 @@ async function reapplyOnSave(options2, result3) {
       files.push(".shore/guard.json");
     }
     if (instructions !== void 0) files.push(instructions);
-    if (files.length > 0) {
-      await saveManagedState(options2.root, {
-        ...loaded.state,
-        managedPaths: managedGuardFiles([.../* @__PURE__ */ new Set([...loaded.state.managedPaths, ...instructions === void 0 ? [] : [instructions]])]),
-        ...loaded.state.guards === void 0 ? {} : { guards: { ...loaded.state.guards, files: [.../* @__PURE__ */ new Set([...loaded.state.guards.files, ...files])] } }
-      }, files, options2.fs);
-    }
+    await saveManagedState(options2.root, {
+      ...loaded.state,
+      managedPaths: managedGuardFiles([.../* @__PURE__ */ new Set([...loaded.state.managedPaths, ...instructions === void 0 ? [] : [instructions]])]),
+      ...loaded.state.guards === void 0 ? {} : { guards: { ...loaded.state.guards, files: [.../* @__PURE__ */ new Set([...loaded.state.guards.files, ...files])] } }
+    }, files, options2.fs);
     const notSetUp = result3.data.notSetUp.filter(({ id }) => id !== "on-save");
     if (decision2 === "declined") notSetUp.push({ id: "on-save", reason: "declined by the user" });
     return { ...result3, data: {
@@ -29556,8 +29660,8 @@ async function refreshInstructions(options2, recorded, onSave, oldPath, steps) {
 async function recordOnSave(root, decision2) {
   const path2 = join40(root, ".shore/guard.json");
   const value = JSON.parse(await readFile37(path2, "utf8"));
-  if (!isRecord13(value)) throw new Error("Expected a guard config object.");
-  const decisions = isRecord13(value.setupDecisions) ? value.setupDecisions : {};
+  if (!isRecord14(value)) throw new Error("Expected a guard config object.");
+  const decisions = isRecord14(value.setupDecisions) ? value.setupDecisions : {};
   value.setupDecisions = { ...decisions, "on-save": decision2 };
   const gates = Array.isArray(value.installedGates) ? value.installedGates : [];
   value.installedGates = [...gates.filter((gate) => gate !== "shore-guard.edit"), ...decision2 === "accepted" ? ["shore-guard.edit"] : []];
@@ -29570,18 +29674,18 @@ function updatedSteps(original, updated) {
   const replacements = new Map(updated.map((step) => [step.id, step]));
   return [...original.map((step) => replacements.get(step.id) ?? step), ...updated.filter((step) => !original.some(({ id }) => id === step.id))];
 }
-function isRecord13(value) {
+function isRecord14(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isApplyData(value) {
-  return isRecord13(value) && Array.isArray(value.steps) && Array.isArray(value.notSetUp);
+  return isRecord14(value) && Array.isArray(value.steps) && Array.isArray(value.notSetUp);
 }
 
 // src/commands/guards-apply.ts
 var STEP_IDS = ["plan", "install", "render-eslint", "quality-caps", "baseline-eslint", "config", "on-save", "hook", "ci", "instructions", "state"];
 var EDIT_GATE = "shore-guard.edit";
-var EDIT_COMMAND = "shore-guard guards edit";
-var FULL_CHECK_COMMAND = "shore-guard guards enforce --all";
+var EDIT_COMMAND = SHORE_PACKAGE_SCRIPTS["lint:guard"];
+var FULL_CHECK_COMMAND = SHORE_PACKAGE_SCRIPTS["guard:rules"];
 var COMMIT_GATE = "shore-guard.commit";
 async function selectSource(options2, loaded) {
   const explicit = options2.blueprint !== void 0 || options2.source !== void 0 || options2.manifest !== void 0;
@@ -29645,9 +29749,9 @@ async function reviseInstructions(options2, state, guards, decision2) {
     const include = decision2 === "accepted";
     const detail = `Shore Guard guidance in ${instructionsFileMessage(target.name)}`;
     if (options2.dryRun === true) return success6(`Would ${include ? "add" : "remove"} ${detail}`, steps, []);
-    const before = await fingerprintManagedFiles(options2.root, state.managedPaths, fs28);
+    const before = await checkManagedDrift(options2.root, state, fs28);
     if (before.status !== "ok") throw new Error(`${before.path}: ${before.reason}`);
-    const drift = detectDrift(state.fingerprint, before.fingerprint);
+    const { drift } = before;
     const unrelated = drift.status === "drifted" ? drift.files.filter(({ path: path2 }) => path2 !== oldPath) : [];
     if (unrelated.length > 0) return failure7(EXIT_CODES.userDecisionRequired, `Applied guard files have drifted: ${unrelated.map(({ path: path2 }) => path2).join(", ")}. Review them before updating agent guidance.`, steps, []);
     if (oldPath !== void 0 && oldPath !== target.name) {
@@ -29683,10 +29787,9 @@ async function alreadyAppliedResult(options2, writtenFiles) {
   const notSetUp = await recordedNotSetUp(options2);
   const loaded = await loadState(options2.root, options2.fs ?? nodeFileSystem);
   if (loaded.status !== "ok") return failure7(EXIT_CODES.config, "Shore state could not be loaded.", [], []);
-  const current = await fingerprintManagedFiles(options2.root, files, options2.fs ?? nodeFileSystem);
+  const current = await checkManagedDrift(options2.root, loaded.state, options2.fs ?? nodeFileSystem, files);
   if (current.status !== "ok") return failure7(EXIT_CODES.config, `${current.path}: ${current.reason}`, [], []);
-  const storedFiles = loaded.state.fingerprint.files.filter((item) => files.includes(item.path));
-  const drift = detectDrift({ sha256: "", files: storedFiles }, current.fingerprint);
+  const { drift } = current;
   return drift.status === "clean" ? reapplyOnSave(options2, success6("Architecture guards already applied.", STEP_IDS.map((id) => ({ id, status: "skipped", detail: "already applied" })), [], notSetUp)) : failure7(EXIT_CODES.userDecisionRequired, `Applied guard files have drifted: ${drift.files.map((item) => item.path).join(", ")}. Review them or reapply with --force and the original architecture source.`, [], [], notSetUp);
 }
 async function runGuardsApply(options2) {
@@ -29781,7 +29884,7 @@ async function runGuardsApply(options2) {
     setup.notSetUp,
     { files: [...new Set(tracker.files)], ...onSave.length === 0 ? {} : { onSave }, ...resumedFrom === void 0 ? {} : { resumedFrom }, ...typecheck === void 0 ? {} : { typecheck }, ...globFindings === void 0 ? {} : { globFindings } }
   );
-  return source.sources === void 0 || !isRecord14(result3.data) ? result3 : { ...result3, data: { ...result3.data, sources: source.sources } };
+  return source.sources === void 0 || !isRecord15(result3.data) ? result3 : { ...result3, data: { ...result3.data, sources: source.sources } };
 }
 function runtimeOptions(options2) {
   return {
@@ -29873,11 +29976,11 @@ async function installDependencies(plan, setup, inventory, processPort, root) {
   if (packages.length === 0) return { step: { id: "install", status: "skipped", detail: "no dependencies to install" } };
   const exact = packages.filter((name) => name.startsWith("shore-guard@") || name === GUARD_INSTALL_SPECIFIERS.boundaries || name === GUARD_INSTALL_SPECIFIERS.typescriptResolver || name === GUARD_INSTALL_SPECIFIERS.nextTypescriptResolver);
   const ranged = packages.filter((name) => !exact.includes(name));
-  const commands = (await Promise.all([ranged.length === 0 ? void 0 : installCommand(root, inventory.packageManager, ranged), exact.length === 0 ? void 0 : installCommand(root, inventory.packageManager, exact, true)])).filter((value) => value !== void 0);
-  if (commands.length === 0) return { step: { id: "install", status: "failed", detail: `Package manager was not detected; install manually: ${packages.join(" ")}` } };
-  const error62 = await runGuardInstalls(root, commands, processPort);
+  const commands2 = (await Promise.all([ranged.length === 0 ? void 0 : installCommand(root, inventory.packageManager, ranged), exact.length === 0 ? void 0 : installCommand(root, inventory.packageManager, exact, true)])).filter((value) => value !== void 0);
+  if (commands2.length === 0) return { step: { id: "install", status: "failed", detail: `Package manager was not detected; install manually: ${packages.join(" ")}` } };
+  const error62 = await runGuardInstalls(root, commands2, processPort);
   if (error62 !== void 0) return { step: { id: "install", status: "failed", detail: error62 } };
-  return { step: { id: "install", status: "done", detail: commands.map((command) => [command.binary, ...command.args].join(" ")).join("; ") } };
+  return { step: { id: "install", status: "done", detail: commands2.map((command) => [command.binary, ...command.args].join(" ")).join("; ") } };
 }
 async function renderEslintStep(options2, pack, qualityCaps, fs28, operations, steps, files) {
   const boundaries = { tsConfigFileName: options2.inventory.typescript.tsconfigPath ?? null, qualityCaps };
@@ -29915,18 +30018,19 @@ async function configStep(options2, plan, setup, fs28, steps, files) {
   const typecheck = await assessTypecheck(options2.root, config2);
   const onSave = setup["on-save"] === "accepted";
   const gates = stringArray(config2.installedGates);
-  const existingDecisions = isRecord14(config2.setupDecisions) ? config2.setupDecisions : {};
+  const existingDecisions = isRecord15(config2.setupDecisions) ? config2.setupDecisions : {};
   const needed = new Set(plan.items.filter((item) => item.status === "needed" || ["quality-caps", "on-save"].includes(item.id)).map((item) => item.id));
   const neededDecisions = Object.fromEntries(Object.entries(setup).filter(([id]) => id !== "agent-instructions" && isItemId(id) && needed.has(id)));
   const nextConfig = { ...config2, schemaVersion: 1, installedGates: [.../* @__PURE__ */ new Set([...gates.filter((gate) => gate !== EDIT_GATE), ...onSave ? [EDIT_GATE] : [], COMMIT_GATE])], setupDecisions: { ...existingDecisions, ...neededDecisions }, ...typecheck === void 0 ? {} : { commitChecks: { typecheck: typecheck.enabled } }, lint: { tool: "eslint", singleFileCommand: EDIT_COMMAND, checkCommand: FULL_CHECK_COMMAND } };
   await writeAtomic4(configPath, nextConfig, fs28);
   const pkg = await requiredRecord(packagePath, fs28);
-  const scripts = isRecord14(pkg.scripts) ? pkg.scripts : {};
+  const scripts = isRecord15(pkg.scripts) ? pkg.scripts : {};
   const detection = await detectHookFramework(options2.root);
   const needsHusky = setup["commit-hook"] === "accepted" && detection.detected.length === 0;
   const prepare = typeof scripts.prepare === "string" ? scripts.prepare : void 0;
   const nextPrepare = !needsHusky ? {} : prepare === void 0 ? { prepare: "husky" } : prepare.includes("husky") ? {} : { prepare: `${prepare} && husky` };
-  const nextScripts = { ...scripts, ..."guard:check" in scripts ? {} : { "guard:check": "shore-guard check" }, ..."lint:guard" in scripts ? {} : { "lint:guard": EDIT_COMMAND }, ..."guard:rules" in scripts ? {} : { "guard:rules": FULL_CHECK_COMMAND }, ...nextPrepare };
+  const addedScripts = Object.fromEntries(Object.entries(SHORE_PACKAGE_SCRIPTS).filter(([name]) => !(name in scripts)));
+  const nextScripts = { ...scripts, ...addedScripts, ...nextPrepare };
   await writeAtomic4(packagePath, { ...pkg, scripts: nextScripts }, fs28);
   files.push(".shore/guard.json", "package.json");
   steps.push({ id: "config", status: "done", detail: "configured lint commands, edit gate, commit gate, and package scripts" });
@@ -29944,7 +30048,7 @@ async function instructionsStep(options2, decisions, fs28, steps, files) {
 }
 async function recordInstructionsDecision(configPath, decision2, fs28) {
   const config2 = await requiredRecord(configPath, fs28);
-  const decisions = isRecord14(config2.setupDecisions) ? config2.setupDecisions : {};
+  const decisions = isRecord15(config2.setupDecisions) ? config2.setupDecisions : {};
   if (decisions["agent-instructions"] === decision2) return false;
   await writeAtomic4(configPath, { ...config2, setupDecisions: { ...decisions, "agent-instructions": decision2 } }, fs28);
   return true;
@@ -30037,10 +30141,9 @@ async function checkRerun(options2, plan, loaded) {
   if (loaded.status !== "ok" || loaded.state.guards?.sourceHash !== plan.sourceHash) return void 0;
   if (options2.force === true) return void 0;
   const files = managedGuardFiles(loaded.state.guards.files);
-  const current = await fingerprintManagedFiles(options2.root, files, options2.fs ?? nodeFileSystem);
+  const current = await checkManagedDrift(options2.root, loaded.state, options2.fs ?? nodeFileSystem, files);
   if (current.status !== "ok") return failure7(EXIT_CODES.config, `${current.path}: ${current.reason}`, [], []);
-  const storedFiles = loaded.state.fingerprint.files.filter((item) => files.includes(item.path));
-  const drift = detectDrift({ sha256: "", files: storedFiles }, current.fingerprint);
+  const { drift } = current;
   const notSetUp = await recordedNotSetUp(options2);
   if (drift.status === "clean") return reapplyOnSave(options2, success6("Architecture guards already applied.", STEP_IDS.map((id) => ({ id, status: "skipped", detail: "already applied" })), [], notSetUp));
   return failure7(EXIT_CODES.userDecisionRequired, `Applied guard files have drifted: ${drift.files.map((item) => item.path).join(", ")}. Review them or reapply with --force and the original architecture source.`, [], [], notSetUp);
@@ -30140,7 +30243,7 @@ function stateSources(sources) {
 }
 async function requiredRecord(path2, fs28) {
   const value = JSON.parse((await fs28.readFile(path2)).toString("utf8"));
-  if (!isRecord14(value)) throw new Error(`${path2} must contain a JSON object`);
+  if (!isRecord15(value)) throw new Error(`${path2} must contain a JSON object`);
   return value;
 }
 async function writeAtomic4(path2, value, fs28) {
@@ -30158,7 +30261,7 @@ async function writeTextAtomic(path2, value, fs28) {
 }
 function countLeaves(value) {
   if (Array.isArray(value)) return value.length;
-  if (isRecord14(value)) return Object.values(value).reduce((total, item) => total + countLeaves(item), 0);
+  if (isRecord15(value)) return Object.values(value).reduce((total, item) => total + countLeaves(item), 0);
   return value === void 0 || value === null ? 0 : 1;
 }
 function stringArray(value) {
@@ -30188,7 +30291,7 @@ function completeFailedSteps(steps) {
 function message9(error62) {
   return error62 instanceof Error ? error62.message : String(error62);
 }
-function isRecord14(value) {
+function isRecord15(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function isItemId(value) {
@@ -30200,7 +30303,7 @@ function isMissing7(error62) {
 async function recordedNotSetUp(options2) {
   try {
     const config2 = JSON.parse((await (options2.fs ?? nodeFileSystem).readFile(join41(options2.root, ".shore/guard.json"))).toString("utf8"));
-    if (!isRecord14(config2) || !isRecord14(config2.setupDecisions)) return [];
+    if (!isRecord15(config2) || !isRecord15(config2.setupDecisions)) return [];
     const setupDecisions = config2.setupDecisions;
     return ITEM_IDS.filter((id) => setupDecisions[id] === "declined").map((id) => ({ id, reason: "declined by the user" }));
   } catch {
@@ -30494,13 +30597,13 @@ function renderGlobalHelp() {
 }
 
 // src/commands/edit-snapshot-files.ts
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
 import { constants as constants3 } from "node:fs";
 import { lstat as lstat9, open as open3, realpath as realpath6 } from "node:fs/promises";
 import { dirname as dirname22, isAbsolute as isAbsolute8, join as join42, relative as relative15, sep as sep10 } from "node:path";
 var SNAPSHOT_DIRECTORY = ".shore/cache/edit-snapshot";
 function sha256(contents) {
-  return createHash7("sha256").update(contents).digest("hex");
+  return createHash8("sha256").update(contents).digest("hex");
 }
 function isMissing8(error62) {
   return error62 instanceof Error && "code" in error62 && error62.code === "ENOENT";
@@ -30645,7 +30748,7 @@ async function regularStateFile(path2) {
   if (!info.isFile() || info.nlink !== 1) throw new Error("Unsafe snapshot state file");
   return true;
 }
-function record6(value) {
+function record7(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function sortedNames(names) {
@@ -30664,7 +30767,7 @@ function validIdentity(value, identity2) {
 }
 function decode3(source, identity2) {
   const value = JSON.parse(source);
-  if (!record6(value) || !validIdentity(value, identity2)) return void 0;
+  if (!record7(value) || !validIdentity(value, identity2)) return void 0;
   const { paths, pending, outcome } = value;
   if (outcome !== "baseline" && outcome !== "pass" && outcome !== "findings" && outcome !== "incomplete") return void 0;
   if (!Array.isArray(paths) || !paths.every(pathEntry) || !sortedNames(paths.map(([path2]) => path2))) return void 0;
