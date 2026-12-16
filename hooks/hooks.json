@@ -9,6 +9,16 @@
             "command": "SHORE_GUARD_MANAGED_HOOK=edit sh \"${CLAUDE_PLUGIN_ROOT}/hooks/edit-hook.sh\""
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "SHORE_GUARD_MANAGED_HOOK=after-command sh \"${CLAUDE_PLUGIN_ROOT}/hooks/turn-hook.sh\" plugin",
+            "timeout": 60
+          }
+        ]
       }
     ],
     "SessionStart": [
@@ -29,6 +39,18 @@
           {
             "type": "command",
             "command": "SHORE_GUARD_MANAGED_HOOK=turn sh \"${CLAUDE_PLUGIN_ROOT}/hooks/turn-hook.sh\" plugin",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "SHORE_GUARD_MANAGED_HOOK=after-command-failure sh \"${CLAUDE_PLUGIN_ROOT}/hooks/turn-hook.sh\" plugin",
             "timeout": 60
           }
         ]

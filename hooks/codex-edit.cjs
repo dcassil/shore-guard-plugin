@@ -43,7 +43,10 @@ function runEditHook(event, { timeout = HOOK_BUDGET_MS, run = spawnSync } = {}) 
   const result = run(executable, ['guards', 'edit'], {
     cwd: root,
     env: { ...process.env, SHORE_GUARD_CALLER: 'codex' },
-    input: JSON.stringify({ paths: files }),
+    input: JSON.stringify({
+      paths: files,
+      ...(typeof event.session_id === 'string' ? { session_id: event.session_id, hook_event_name: 'PostToolUse' } : {}),
+    }),
     encoding: 'utf8',
     timeout,
     killSignal: 'SIGKILL',
@@ -120,6 +123,11 @@ function snapshotResult(event, stdout) {
   if (stdout === '') return;
   const output = JSON.parse(stdout);
   if (!output || typeof output !== 'object' || Array.isArray(output)) return snapshotFallback(event);
+  if (event.hook_event_name === 'PostToolUse') {
+    const context = output.hookSpecificOutput?.additionalContext;
+    return output.hookSpecificOutput?.hookEventName === 'PostToolUse' && typeof context === 'string' && context !== ''
+      ? JSON.stringify(feedback(context)) : undefined;
+  }
   if (event.hook_event_name === 'Stop' && event.stop_hook_active === true && output.decision === 'block') return snapshotFallback(event);
   return stdout;
 }
@@ -142,7 +150,8 @@ module.exports = { patchedFiles, runEditHook, runSnapshotHook };
 async function main() {
   const input = readFileSync(0, 'utf8');
   const event = JSON.parse(input);
-  if (event?.hook_event_name === 'SessionStart' || event?.hook_event_name === 'Stop') {
+  if (event?.hook_event_name === 'SessionStart' || event?.hook_event_name === 'Stop'
+    || (event?.hook_event_name === 'PostToolUse' && event.tool_name === 'Bash')) {
     const stdout = await runSnapshotHook(event, input);
     if (stdout) process.stdout.write(stdout);
     return;

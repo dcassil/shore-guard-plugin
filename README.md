@@ -1,7 +1,7 @@
 # Shore Guard
 
 Shore Guard provides a standalone repository-health CLI and a Claude Code plugin.
-This artifact was built from monorepo commit `b251138cc952d70e4f16185a05c0825ba6634119` (version `0.12.2`).
+This artifact was built from monorepo commit `eac3273f2dc1d4521dbfc88c5b1b3bd60c9df5e2` (version `0.13.0`).
 
 ## Getting started
 
@@ -23,7 +23,7 @@ claude plugin install shore-guard@shore-guard
 ```
 
 For Codex on macOS or Linux, run `npx shore-guard setup --agents codex`.
-Review and trust the Shore Guard edit and turn-end hooks with /hooks in Codex. In the repository,
+Review and trust the Shore Guard edit, after-command and turn-end hooks with /hooks in Codex. In the repository,
 run `shore-guard init --plan` and `shore-guard init`. For an existing project,
 run `shore-guard discover --json` to choose a blueprint or proposal. Preview
 with `shore-guard guards plan --blueprint <id>` or `--source <file>`, then use
